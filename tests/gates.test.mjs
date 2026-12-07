@@ -135,9 +135,34 @@ test('full cycle: red, guard, stop, green, evidence, verify', () => {
   assert.match(ev.out, /\| AC-2 \| 2 .*❌ brak commita red/);
   assert.equal(ev.code, 1);
 
+  const partial = run(dir, ['verify']);
+  assert.equal(partial.code, 1, partial.out);
+  assert.match(partial.out, /rabat: AC-2 nie ma dowodu/);
+
+  fs.writeFileSync(
+    path.join(dir, 'test/price2.test.js'),
+    "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { discount } from '../src/price.js';\n" +
+      "test('brak rabatu poniżej 100 zł', () => assert.equal(discount(99), -1));\n",
+  );
+  assert.equal(run(dir, ['red', 'rabat', '2']).code, 0);
+  fs.writeFileSync(path.join(dir, 'src/price.js'), 'export const discount = (v) => (v >= 100 ? v * 0.1 : -1);\n');
+  assert.equal(run(dir, ['green']).code, 0);
+
   const v = run(dir, ['verify']);
   assert.equal(v.code, 0, v.out);
-  assert.match(v.out, /VERIFY ok: 1 par/);
+  assert.match(v.out, /VERIFY ok: 2 par/);
+});
+
+test('guard blocks redirects into a locked test, not stderr redirects', () => {
+  const dir = project();
+  fs.writeFileSync(path.join(dir, 'test/price.test.js'), FAILING_TEST);
+  assert.equal(run(dir, ['red', 'rabat', '1']).code, 0);
+  const bash = (command) => run(dir, ['hook', 'guard'], JSON.stringify({ tool_name: 'Bash', tool_input: { command } })).code;
+  assert.equal(bash('node --test test/price.test.js 2>&1 | tail -20'), 0);
+  assert.equal(bash('node --test test/price.test.js > /tmp/out.txt'), 0);
+  assert.equal(bash('echo "" > test/price.test.js'), 2);
+  assert.equal(bash('cat x >> test/price.test.js'), 2);
+  assert.equal(bash('rm test/price.test.js'), 2);
 });
 
 test('green refuses when a test was changed after red', () => {
@@ -165,4 +190,6 @@ test('stop hook gives up after three blocks', () => {
   fs.writeFileSync(path.join(dir, 'test/base.test.js'), "import { test } from 'node:test';\ntest('x', () => { throw new Error('boom'); });\n");
   for (let i = 1; i <= 3; i++) assert.equal(JSON.parse(run(dir, ['hook', 'stop'], '{}').stdout).decision, 'block');
   assert.equal(run(dir, ['hook', 'stop'], '{}').stdout, '');
+  // The next stop starts a fresh count instead of staying disabled for good.
+  assert.equal(JSON.parse(run(dir, ['hook', 'stop'], '{}').stdout).decision, 'block');
 });
