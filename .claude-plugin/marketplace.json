@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "agent-gates",
+  "description": "Bramki jakości dla agentów AI: dowód zamiast deklaracji.",
+  "owner": {
+    "name": "Przemysław Golec",
+    "url": "https://github.com/pg013c"
+  },
+  "plugins": [
+    {
+      "name": "agent-gates",
+      "description": "Spec, plan, red/green TDD i review, w których o przejściu dalej decyduje skrypt, nie agent: testy zablokowane w fazie green, agent nie skończy przy czerwonych testach, CI sprawdza, że każdy red naprawdę padał.",
+      "source": "./plugins/agent-gates",
+      "category": "workflow"
+    }
+  ]
+}

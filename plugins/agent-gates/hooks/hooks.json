@@ -1,0 +1,27 @@
+{
+  "description": "agent-gates: w fazie green blokuje edycję plików testów, a przy czerwonych testach nie pozwala agentowi zakończyć pracy. Działa tylko w projektach z .gates/config.json.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs\" hook guard"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs\" hook stop",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}

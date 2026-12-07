@@ -1,0 +1,10 @@
+{
+  "name": "agent-gates",
+  "version": "0.1.0",
+  "description": "Spec, plan, red/green TDD i review, w których o przejściu dalej decyduje skrypt, nie agent.",
+  "author": {
+    "name": "Przemysław Golec"
+  },
+  "license": "MIT",
+  "keywords": ["tdd", "quality-gates", "agents", "workflow", "review"]
+}
