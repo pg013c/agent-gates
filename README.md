@@ -12,7 +12,7 @@ Plugin do Claude Code z czterema komendami: specyfikacja, plan, red/green TDD i 
 | GREEN | testy są **nietknięte** od commita red i przechodzą | hook `PreToolUse` blokuje edycję testów, `gates green` sprawdza diff |
 | STOP | agent nie zakończy pracy przy czerwonych testach | hook `Stop` |
 | REVIEW | każde kryterium ma parę commitów red → green | `gates evidence` |
-| CI | w każdym commicie red testy naprawdę padały, HEAD jest zielony | `gates verify` w GitHub Actions |
+| CI | w każdym commicie red testy naprawdę padały, każde AC ma parę red/green, HEAD jest zielony | `gates verify` w GitHub Actions |
 
 Zasada jest jedna: **dowód zamiast deklaracji**. Instrukcja w prompcie mówi agentowi, co ma robić. Bramka sprawdza, czy to zrobił.
 
@@ -59,16 +59,19 @@ Przykładowa tabela dowodów (`gates evidence kody-rabatowe`):
 
 **Stan fazy** leży w `.gates/state.json` (niecommitowany). `gates red` przełącza fazę na green i zapisuje, które pliki testów należą do kroku. `gates green` czyści stan.
 
-**Blokada testów.** Hook `PreToolUse` na `Edit|Write|MultiEdit|NotebookEdit` odmawia zapisu do pliku pasującego do `testPaths`, gdy trwa faza green. Na `Bash` odmawia komend, które wyglądają na zapis (`sed -i`, `>`, `tee`, `mv`, `rm`, `git checkout`...) i dotykają zablokowanego pliku. Blokada w Bashu to ochrona „best effort”: właściwym dowodem jest sprawdzenie `git diff red..green` w `gates green` i w CI.
+**Blokada testów.** Hook `PreToolUse` na `Edit|Write|MultiEdit|NotebookEdit` odmawia zapisu do pliku pasującego do `testPaths`, gdy trwa faza green. Na `Bash` odmawia komend, które wyglądają na zapis (`sed -i`, `tee`, `mv`, `rm`, `git checkout`..., a także przekierowanie `>`/`>>` do zablokowanego pliku) i dotykają zablokowanego pliku. Przekierowania typu `2>&1` czy `> /tmp/wynik.txt` przechodzą. Blokada w Bashu to ochrona „best effort”: właściwym dowodem jest sprawdzenie `git diff red..green` w `gates green` i w CI.
 
-**Stop.** Hook `Stop` uruchamia testy, gdy agent chce zakończyć. Jeśli padają, zwraca `decision: block` z wynikiem testów i agent pracuje dalej. Po 3 próbach oddaje sterowanie człowiekowi, żeby nie kręcić się w kółko. W fazie red nie blokuje, bo tam testy mają padać.
+**Stop.** Hook `Stop` uruchamia testy, gdy agent chce zakończyć. Jeśli padają, zwraca `decision: block` z wynikiem testów i agent pracuje dalej. Po 3 próbach oddaje sterowanie człowiekowi, żeby nie kręcić się w kółko, a licznik zaczyna od nowa. Blokuje także wtedy, gdy agent napisał już padający test, a jeszcze nie uruchomił `gates red`, dlatego skill `tdd` każe zrobić test i `gates red` w jednym ciągu.
 
 **Commity z trailerami.** `gates red` i `gates green` same commitują z trailerem `Gates: red <feature>#<krok>` / `Gates: green <feature>#<krok>`. Po nich `evidence` i `verify` znajdują pary w historii.
 
 **Verify w CI.** Dla każdej pary red/green w zakresie `--base..HEAD`:
 1. sprawdza, że między red i green nie zmienił się żaden plik testów,
 2. robi `git worktree` w commicie red i uruchamia testy: **muszą padać**,
-3. na końcu uruchamia testy w HEAD: muszą przechodzić.
+3. sprawdza, że każde kryterium AC funkcji, której commity są w zakresie, ma parę red/green dla swojego kroku z planu,
+4. na końcu uruchamia testy w HEAD: muszą przechodzić.
+
+Punkt 3 oznacza, że PR z połową kroków funkcji nie przejdzie bramki. Funkcję dowozi się w całości albo dzieli na mniejsze specyfikacje.
 
 Gotowy workflow: [examples/github-workflow.yml](examples/github-workflow.yml).
 

@@ -19,6 +19,7 @@ Skrypt bramek: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <komenda>` (poniżej:
 5. Uruchom `gates red <feature> <krok>`.
    - Jeśli bramka jest zamknięta, bo testy przechodzą: test niczego nie sprawdza. Popraw test, nie obchodź bramki.
    - Jeśli przejdzie: skrypt robi commit red i blokuje pliki testów.
+6. Nie kończ tury między napisaniem testu a `gates red`. Hook `Stop` widzi padające testy i nie pozwoli zakończyć. Jeśli musisz zapytać człowieka o coś przed `gates red`, najpierw cofnij swój test.
 
 ## Green
 

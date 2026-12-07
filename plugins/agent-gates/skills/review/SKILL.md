@@ -32,4 +32,4 @@ Skrypt bramek: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <komenda>` (poniżej:
    ```
 
 5. Werdykt „gotowe” tylko wtedy, gdy wszystkie kryteria mają ✅ i nie ma znalezisk o wadze wysokiej. Ostateczną decyzję podejmuje człowiek.
-6. Przypomnij, że w CI ta sama kontrola działa jako `gates verify --base <gałąź bazowa>` i dodatkowo uruchamia testy w każdym commicie red.
+6. Przypomnij, że w CI ta sama kontrola działa jako `gates verify --base <gałąź bazowa>` i dodatkowo uruchamia testy w każdym commicie red. Odrzuca też funkcję, w której choć jedno kryterium nie ma pary red/green.

@@ -282,7 +282,17 @@ function readStdin() {
   }
 }
 
-const WRITE_COMMAND = /(\bsed\s+-i|\btee\b|>|\bmv\b|\bcp\b|\brm\b|\btruncate\b|\bperl\s+-p?i|\bgit\s+(checkout|restore|apply))/;
+const WRITE_COMMAND = /(\bsed\s+-i|\btee\b|\bmv\b|\bcp\b|\brm\b|\btruncate\b|\bperl\s+-p?i|\bgit\s+(checkout|restore|apply))/;
+
+function escapeRe(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// `> file` and `>> file` write to that file; `2>&1` or `> /tmp/out` do not touch the tests.
+function redirectsInto(cmd, file) {
+  const names = [file, path.basename(file)].map(escapeRe).join('|');
+  return new RegExp(`>>?\\s*["']?(?:\\S*/)?(?:${names})\\b`).test(cmd);
+}
 
 function guard() {
   const cfg = config();
@@ -295,7 +305,7 @@ function guard() {
   if (tool === 'Bash') {
     const cmd = ti.command ?? '';
     const locked = (s.testFiles ?? []).filter((f) => cmd.includes(f) || cmd.includes(path.basename(f)));
-    if (locked.length && WRITE_COMMAND.test(cmd)) {
+    if (locked.length && (WRITE_COMMAND.test(cmd) || locked.some((f) => redirectsInto(cmd, f)))) {
       process.stderr.write(
         `agent-gates: faza green, testy są zablokowane (${locked.join(', ')}). ` +
           'Popraw kod tak, żeby przechodził testy w obecnej postaci. ' +
@@ -333,7 +343,7 @@ function stop() {
   }
   const blocks = (s.stopBlocks ?? 0) + 1;
   if (blocks > MAX_STOP_BLOCKS) {
-    if (s.phase) saveState({ ...s, stopBlocks: 0 });
+    saveState({ ...s, stopBlocks: 0 });
     process.stderr.write(`agent-gates: testy nadal padają po ${MAX_STOP_BLOCKS} próbach, oddaję sterowanie człowiekowi.\n`);
     return 0;
   }
@@ -404,6 +414,27 @@ function evidence(feature) {
   return ok ? 0 : 1;
 }
 
+// Features touched in the range must have a red/green pair for every step of their plan.
+// A feature whose spec or plan is gone from the repository is skipped.
+function missingEvidence(cfg, found) {
+  const problems = [];
+  for (const feature of new Set(found.map((p) => p.feature))) {
+    let spec, rows;
+    try {
+      spec = readSpec(cfg, feature);
+      rows = readPlan(cfg, feature);
+    } catch {
+      continue;
+    }
+    for (const ac of spec.criteria) {
+      const steps = rows.filter((r) => r.criteria.includes(ac));
+      const done = steps.length > 0 && steps.every((r) => found.some((p) => p.feature === feature && p.step === r.step && p.red && p.green));
+      if (!done) problems.push(`${feature}: ${ac} nie ma dowodu (brak pary red/green dla jego kroku)`);
+    }
+  }
+  return problems;
+}
+
 function verify(base) {
   const cfg = requireConfig();
   const range = base ? `${base}..HEAD` : 'HEAD';
@@ -434,6 +465,7 @@ function verify(base) {
       if (atRed.passed) problems.push(`${key}: w commicie red ${p.red} testy przechodziły, więc red niczego nie dowodzi`);
       else console.log(`${key}: red ${p.red} padał ✅, green ${p.green}`);
     }
+    problems.push(...missingEvidence(cfg, found));
     const head = runTests(cfg);
     if (!head.passed) problems.push('HEAD: testy padają\n' + head.output);
   } finally {
