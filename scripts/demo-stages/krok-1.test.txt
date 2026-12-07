@@ -1,0 +1,8 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { applyDiscount } from '../src/discounts.js';
+
+test('ZIMA10 obniża sumę o 10%', () => {
+  assert.equal(applyDiscount(7500, 'ZIMA10'), 6750);
+  assert.equal(applyDiscount(1999, 'ZIMA10'), 1800);
+});

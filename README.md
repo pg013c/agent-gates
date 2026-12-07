@@ -95,6 +95,18 @@ scripts/demo-setup.sh ~/agent-gates-demo --with-spec    # z gotową specyfikacj�
 cd ~/agent-gates-demo && claude
 ```
 
+Do pokazu krok po kroku bez czekania na model:
+
+```
+scripts/demo-stages.sh ~/agent-gates-demo-stages        # demo-0, demo-2, demo-3; --force nadpisuje
+```
+
+- `demo-0`: świeży koszyk z gotową specyfikacją i planem (bramki SPEC, PLAN i RED na żywo),
+- `demo-2`: krok 1 zrobiony, krok 2 po commicie red, trwa faza green (hooki PreToolUse i Stop),
+- `demo-3`: kroki 1-3 zrobione, AC-4 bez dowodu (`evidence`, `/agent-gates:review`, `verify`).
+
+Commity red/green w etapach robi `gates.mjs`, tak jak przy pracy agenta. Kod i testy kolejnych kroków leżą w [scripts/demo-stages](scripts/demo-stages).
+
 Aplikacja demo to mały koszyk w czystym JavaScripcie (`demo/`), testy na `node:test`, zero zależności. Gotowa specyfikacja i plan funkcji „kody rabatowe” leżą w [examples/kody-rabatowe](examples/kody-rabatowe).
 
 ## Czego bramki nie załatwią
