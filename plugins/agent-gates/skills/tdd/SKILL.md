@@ -16,8 +16,8 @@ Gates script: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <command>` (below: `ga
 2. Read step `<step>` in `plan.md` and the criteria it points to.
 3. Write a test named exactly as in the plan. The test checks the behaviour from the criterion, not implementation details.
 4. Add only the stubs without which the test will not load (a function signature that does nothing or throws "not implemented"). No logic.
-5. Run `gates red <feature> <step>`.
-   - If the gate is closed because the tests pass: the test checks nothing. Fix the test, do not work around the gate. If you cannot write a test that fails against the current code, the criterion may already hold or be impossible to break: stop, remove your test and ask the human whether the spec needs to change.
+5. Run `gates red <feature> <step>`. Always write the test and run the gate, even if you expect the criterion to hold already: the gate decides, not you.
+   - If the gate is closed because the tests pass: the test checks nothing. Fix the test once if it missed the behaviour, but do not bend it (impossible inputs, assertions on internals) just to make it fail. If no honest failing test is possible, the criterion already holds or cannot be broken: stop, remove your test, show the gate's message and ask the human whether the spec needs to change.
    - If it passes: the script makes the red commit and locks the test files.
 6. Do not end your turn between writing the test and `gates red`. The `Stop` hook sees failing tests and will not let you stop. If you must ask the human something before `gates red`, revert your test first.
 
