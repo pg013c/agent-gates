@@ -2,7 +2,7 @@
 
 **The agent says "done". How do you know it's true?**
 
-A Claude Code plugin with four commands: spec, plan, red/green TDD and review. Each ends at a gate. Whether the work may move on is decided by a script in a hook or in CI, not by the agent. The agent produces code and tests; git collects the evidence.
+A Claude Code plugin with five commands: init, spec, plan, red/green TDD and review. Each step after init ends at a gate. Whether the work may move on is decided by a script in a hook or in CI, not by the agent. The agent produces code and tests; git collects the evidence.
 
 | Gate | What it checks | Enforced by |
 |---|---|---|
@@ -33,11 +33,12 @@ In the project where you want the gates:
 node ~/.claude/plugins/marketplaces/agent-gates/plugins/agent-gates/bin/gates.mjs init
 ```
 
-or just run `/agent-gates:spec` and the agent does it for you. `init` creates `.gates/config.json` (test command and test paths), copies the script to `.gates/gates.mjs` for CI and adds `.gates/state.json` to `.gitignore`. The hooks act only in projects that have `.gates/config.json`.
+or run `/agent-gates:init`: the agent works out the test command and test paths, asks you to confirm them and checks that the tests run. `init` creates `.gates/config.json` (test command and test paths), copies the script to `.gates/gates.mjs` for CI and adds `.gates/state.json` to `.gitignore`. The hooks act only in projects that have `.gates/config.json`.
 
 ## Usage
 
 ```
+/agent-gates:init                    test command and test paths → .gates/config.json
 /agent-gates:spec discount-codes     interview → spec.md with AC-1, AC-2... (status: draft)
                                      you change the status to approved
 /agent-gates:plan discount-codes     table: step → AC → test name, checked by the script

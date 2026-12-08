@@ -12,7 +12,7 @@ Call the gates script like this: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <co
 
 ## Steps
 
-1. If the project has no `.gates/config.json`, run `gates init` and ask the human for the test command (`testCommand`) and where the tests live (`testPaths`). Write the answers into the config.
+1. If the project has no `.gates/config.json`, stop and ask the human to run `/agent-gates:init` first.
 2. `<feature>` is a short slug, e.g. `discount-codes`. Read the code the feature touches.
 3. Ask at most 5 questions, one at a time, only about what the code cannot tell you: the goal, edge cases, what is out of scope.
 4. Write `docs/features/<feature>/spec.md`:
