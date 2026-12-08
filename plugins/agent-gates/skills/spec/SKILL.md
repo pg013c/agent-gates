@@ -1,39 +1,39 @@
 ---
 name: spec
-description: Specyfikacja jednej funkcji przez krótki wywiad - cel, zakres, poza zakresem i numerowane, testowalne kryteria akceptacji (AC-1, AC-2...) w docs/features/<feature>/spec.md ze statusem draft. Status approved ustawia tylko człowiek. Użyj na początku każdej funkcji, przed /agent-gates:plan.
-argument-hint: "<feature> [opis]"
+description: Specify one feature through a short interview - goal, scope, out of scope and numbered, testable acceptance criteria (AC-1, AC-2...) in docs/features/<feature>/spec.md with status draft. Only a human sets status approved. Use at the start of every feature, before /agent-gates:plan.
+argument-hint: "<feature> [description]"
 ---
 
-# /agent-gates:spec <feature> [opis]
+# /agent-gates:spec <feature> [description]
 
-Bramka SPEC: wymaganie istnieje na piśmie i zaakceptował je człowiek. Agent nie zaczyna planu na podstawie tego, co „wydaje mu się”, że trzeba zrobić.
+SPEC gate: the requirement exists in writing and a human approved it. The agent does not start a plan from what it "thinks" needs doing.
 
-Skrypt bramek wywołujesz tak: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <komenda>` (poniżej: `gates`).
+Call the gates script like this: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <command>` (below: `gates`).
 
-## Kroki
+## Steps
 
-1. Jeśli w projekcie nie ma `.gates/config.json`, uruchom `gates init` i zapytaj człowieka o komendę testów (`testCommand`) oraz o to, gdzie leżą testy (`testPaths`). Wpisz odpowiedzi do configu.
-2. `<feature>` to krótki slug, np. `kody-rabatowe`. Przeczytaj kod, którego funkcja dotyczy.
-3. Zadaj najwyżej 5 pytań, po jednym, tylko o to, czego nie da się ustalić z kodu: cel, przypadki brzegowe, co jest poza zakresem.
-4. Zapisz `docs/features/<feature>/spec.md`:
+1. If the project has no `.gates/config.json`, run `gates init` and ask the human for the test command (`testCommand`) and where the tests live (`testPaths`). Write the answers into the config.
+2. `<feature>` is a short slug, e.g. `discount-codes`. Read the code the feature touches.
+3. Ask at most 5 questions, one at a time, only about what the code cannot tell you: the goal, edge cases, what is out of scope.
+4. Write `docs/features/<feature>/spec.md`:
 
    ```markdown
    ---
    status: draft
    ---
-   # <Nazwa funkcji>
+   # <Feature name>
 
-   ## Cel
-   <1-3 zdania: po co i dla kogo>
+   ## Goal
+   <1-3 sentences: why and for whom>
 
-   ## Kryteria akceptacji
-   - **AC-1:** <jedno zachowanie, sprawdzalne testem: dane wejściowe → wynik>
+   ## Acceptance criteria
+   - **AC-1:** <one behaviour, checkable by a test: input → result>
    - **AC-2:** ...
 
-   ## Poza zakresem
+   ## Out of scope
    - ...
    ```
 
-   Każde kryterium to jedno zachowanie, które da się sprawdzić automatycznym testem. Bez słów „szybko”, „wygodnie”, „poprawnie”.
-5. Pokaż kryteria człowiekowi. **Nie zmieniaj statusu na `approved` sam.** Poproś, żeby zrobił to człowiek po przeczytaniu.
-6. Po akceptacji uruchom `gates check-spec <feature>` i pokaż wynik. Następny krok: `/agent-gates:plan <feature>`.
+   Each criterion is one behaviour an automated test can check, with at least one concrete example. No words like "fast", "convenient", "correctly".
+5. Show the criteria to the human. **Do not change the status to `approved` yourself.** Ask the human to do it after reading.
+6. After approval run `gates check-spec <feature>` and show the result. Next: `/agent-gates:plan <feature>`.

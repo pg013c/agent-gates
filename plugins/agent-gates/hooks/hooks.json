@@ -1,5 +1,5 @@
 {
-  "description": "agent-gates: w fazie green blokuje edycję plików testów, a przy czerwonych testach nie pozwala agentowi zakończyć pracy. Działa tylko w projektach z .gates/config.json.",
+  "description": "agent-gates: blocks edits to test files in the green phase and does not let the agent stop while tests are red. Active only in projects with .gates/config.json.",
   "hooks": {
     "PreToolUse": [
       {

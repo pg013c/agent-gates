@@ -1,81 +1,83 @@
 # agent-gates
 
-**Agent mówi „gotowe”. Skąd wiesz, że to prawda?**
+**The agent says "done". How do you know it's true?**
 
-Plugin do Claude Code z czterema komendami: specyfikacja, plan, red/green TDD i review. Każda z nich kończy się bramką. O tym, czy wolno iść dalej, nie decyduje agent, tylko skrypt w hooku albo w CI. Agent produkuje kod i testy; dowody zbiera git.
+A Claude Code plugin with four commands: spec, plan, red/green TDD and review. Each ends at a gate. Whether the work may move on is decided by a script in a hook or in CI, not by the agent. The agent produces code and tests; git collects the evidence.
 
-| Bramka | Co sprawdza | Kto pilnuje |
+| Gate | What it checks | Enforced by |
 |---|---|---|
-| SPEC | wymaganie ma numerowane kryteria AC-n i zaakceptował je człowiek | `gates check-spec` |
-| PLAN | każde kryterium ma krok i nazwany test | `gates check-plan` |
-| RED | testy powstały i **padają**, zanim powstał kod | `gates red`, który sam robi commit |
-| GREEN | testy są **nietknięte** od commita red i przechodzą | hook `PreToolUse` blokuje edycję testów, `gates green` sprawdza diff |
-| STOP | agent nie zakończy pracy przy czerwonych testach | hook `Stop` |
-| REVIEW | każde kryterium ma parę commitów red → green | `gates evidence` |
-| CI | w każdym commicie red testy naprawdę padały, każde AC ma parę red/green, HEAD jest zielony | `gates verify` w GitHub Actions |
+| SPEC | the requirement has numbered AC-n criteria and a human approved it | `gates check-spec` |
+| PLAN | every criterion has a step and a named test | `gates check-plan` |
+| RED | the tests exist and **fail** before the code exists | `gates red`, which makes the commit itself |
+| GREEN | the tests are **untouched** since the red commit and pass | `PreToolUse` hook blocks test edits, `gates green` checks the diff |
+| STOP | the agent cannot stop while tests are red | `Stop` hook |
+| REVIEW | every criterion has a red → green pair of commits | `gates evidence` |
+| CI | at every red commit the tests really failed, every AC has a red/green pair, HEAD is green | `gates verify` in GitHub Actions |
 
-Zasada jest jedna: **dowód zamiast deklaracji**. Instrukcja w prompcie mówi agentowi, co ma robić. Bramka sprawdza, czy to zrobił.
+One rule: **evidence instead of claims**. An instruction in a prompt tells the agent what to do. A gate checks whether it did.
 
-## Instalacja
+## Install
 
-W Claude Code:
+In Claude Code:
 
 ```
 /plugin marketplace add pg013c/agent-gates
 /plugin install agent-gates@agent-gates
 ```
 
-Wymagania: Node 18+ i git. Bez innych zależności.
+Requirements: Node 18+ and git. No other dependencies.
 
-W projekcie, w którym chcesz używać bramek:
+In the project where you want the gates:
 
 ```
 node ~/.claude/plugins/marketplaces/agent-gates/plugins/agent-gates/bin/gates.mjs init
 ```
 
-albo po prostu uruchom `/agent-gates:spec`, a agent zrobi to za Ciebie. `init` tworzy `.gates/config.json` (komenda testów i ścieżki testów), kopiuje skrypt do `.gates/gates.mjs` dla CI i dodaje `.gates/state.json` do `.gitignore`. Hooki działają tylko w projektach, które mają `.gates/config.json`.
+or just run `/agent-gates:spec` and the agent does it for you. `init` creates `.gates/config.json` (test command and test paths), copies the script to `.gates/gates.mjs` for CI and adds `.gates/state.json` to `.gitignore`. The hooks act only in projects that have `.gates/config.json`.
 
-## Jak tego używać
-
-```
-/agent-gates:spec kody-rabatowe     wywiad → spec.md z AC-1, AC-2... (status: draft)
-                                    ty zmieniasz status na approved
-/agent-gates:plan kody-rabatowe     tabela: krok → AC → nazwa testu, sprawdzona skryptem
-/agent-gates:tdd kody-rabatowe 1    test pada → commit red → kod → commit green
-/agent-gates:tdd kody-rabatowe 2    ...
-/agent-gates:review kody-rabatowe   tabela dowodów, potem przegląd jakościowy
-```
-
-Przykładowa tabela dowodów (`gates evidence kody-rabatowe`):
+## Usage
 
 ```
-| AC   | Krok | Test                          | Red     | Green   | Wynik                |
-|------|------|-------------------------------|---------|---------|----------------------|
-| AC-1 | 1    | `ZIMA10 obniża sumę o 10%`    | 4dce02e | f9645bf | ✅ dowód             |
-| AC-2 | 2    | `MINUS20 działa od 100 zł`    | -       | -       | ❌ brak commita red  |
+/agent-gates:spec discount-codes     interview → spec.md with AC-1, AC-2... (status: draft)
+                                     you change the status to approved
+/agent-gates:plan discount-codes     table: step → AC → test name, checked by the script
+/agent-gates:tdd discount-codes 1    test fails → red commit → code → green commit
+/agent-gates:tdd discount-codes 2    ...
+/agent-gates:review discount-codes   evidence table, then a qualitative review
 ```
 
-## Jak działają bramki
+Example evidence table (`gates evidence discount-codes`):
 
-**Stan fazy** leży w `.gates/state.json` (niecommitowany). `gates red` przełącza fazę na green i zapisuje, które pliki testów należą do kroku. `gates green` czyści stan.
+```
+| AC   | Step | Test                              | Red     | Green   | Result           |
+|------|------|-----------------------------------|---------|---------|------------------|
+| AC-1 | 1    | `WINTER10 takes 10% off the total` | 4dce02e | f9645bf | ✅ proven        |
+| AC-2 | 2    | `MINUS20 applies from $100`        | -       | -       | ❌ no red commit |
+```
 
-**Blokada testów.** Hook `PreToolUse` na `Edit|Write|MultiEdit|NotebookEdit` odmawia zapisu do pliku pasującego do `testPaths`, gdy trwa faza green. Na `Bash` odmawia komend, które wyglądają na zapis (`sed -i`, `tee`, `mv`, `rm`, `git checkout`..., a także przekierowanie `>`/`>>` do zablokowanego pliku) i dotykają zablokowanego pliku. Przekierowania typu `2>&1` czy `> /tmp/wynik.txt` przechodzą. Blokada w Bashu to ochrona „best effort”: właściwym dowodem jest sprawdzenie `git diff red..green` w `gates green` i w CI.
+A complete demo project, with every gate shown in its own stage: [agent-gates-demo](https://github.com/pg013c/agent-gates-demo).
 
-**Stop.** Hook `Stop` uruchamia testy, gdy agent chce zakończyć. Jeśli padają, zwraca `decision: block` z wynikiem testów i agent pracuje dalej. Po 3 próbach oddaje sterowanie człowiekowi, żeby nie kręcić się w kółko, a licznik zaczyna od nowa. Blokuje także wtedy, gdy agent napisał już padający test, a jeszcze nie uruchomił `gates red`, dlatego skill `tdd` każe zrobić test i `gates red` w jednym ciągu.
+## How the gates work
 
-**Commity z trailerami.** `gates red` i `gates green` same commitują z trailerem `Gates: red <feature>#<krok>` / `Gates: green <feature>#<krok>`. Po nich `evidence` i `verify` znajdują pary w historii.
+**Phase state** lives in `.gates/state.json` (not committed). `gates red` switches the phase to green and records which test files belong to the step. `gates green` clears the state.
 
-**Verify w CI.** Dla każdej pary red/green w zakresie `--base..HEAD`:
-1. sprawdza, że między red i green nie zmienił się żaden plik testów,
-2. robi `git worktree` w commicie red i uruchamia testy: **muszą padać**,
-3. sprawdza, że każde kryterium AC funkcji, której commity są w zakresie, ma parę red/green dla swojego kroku z planu,
-4. na końcu uruchamia testy w HEAD: muszą przechodzić.
+**Test lock.** The `PreToolUse` hook on `Edit|Write|MultiEdit|NotebookEdit` refuses writes to a file matching `testPaths` while the green phase is in progress. On `Bash` it refuses commands that look like writes (`sed -i`, `tee`, `mv`, `rm`, `git checkout`..., and `>`/`>>` redirects into a locked file) and touch a locked file. Redirects such as `2>&1` or `> /tmp/out.txt` pass. The Bash lock is best effort: the real evidence is the `git diff red..green` check in `gates green` and in CI.
 
-Punkt 3 oznacza, że PR z połową kroków funkcji nie przejdzie bramki. Funkcję dowozi się w całości albo dzieli na mniejsze specyfikacje.
+**Stop.** The `Stop` hook runs the tests when the agent wants to finish. If they fail, it returns `decision: block` with the test output and the agent keeps working. After 3 attempts it hands control back to the human so it does not loop forever, and the counter starts again. It also blocks when the agent has written a failing test but not yet run `gates red`, which is why the `tdd` skill says to write the test and run `gates red` in one go.
 
-Gotowy workflow: [examples/github-workflow.yml](examples/github-workflow.yml).
+**Commits with trailers.** `gates red` and `gates green` commit by themselves with a `Gates: red <feature>#<step>` / `Gates: green <feature>#<step>` trailer. `evidence` and `verify` find the pairs in the history from those.
 
-## Konfiguracja
+**Verify in CI.** For every red/green pair in `--base..HEAD`:
+1. checks that no test file changed between red and green,
+2. creates a `git worktree` at the red commit and runs the tests there: they **must fail**,
+3. checks that every AC criterion of a feature with commits in the range has a red/green pair for its plan step,
+4. finally runs the tests at HEAD: they must pass.
+
+Point 3 means a PR with half of a feature's steps does not pass the gate. Ship a feature whole or split it into smaller specs.
+
+Ready-made workflow: [examples/github-workflow.yml](examples/github-workflow.yml).
+
+## Configuration
 
 `.gates/config.json`:
 
@@ -87,39 +89,18 @@ Gotowy workflow: [examples/github-workflow.yml](examples/github-workflow.yml).
 }
 ```
 
-## Demo
+## What the gates won't catch
 
-```
-scripts/demo-setup.sh ~/agent-gates-demo                # czysty koszyk sklepu, bez specyfikacji
-scripts/demo-setup.sh ~/agent-gates-demo --with-spec    # z gotową specyfikacją i planem kodów rabatowych
-cd ~/agent-gates-demo && claude
-```
+- They cannot judge whether a test checks the **right** thing. A human still does that in review (and the agent in the second part of `/agent-gates:review`).
+- They cannot tell that a spec is missing an example. If the criteria allow two readings, both implementations pass every gate.
+- They do not stop a determined workaround in Bash in real time. `gates green` and CI do.
+- `verify` runs the tests at every red commit, so with slow tests CI takes longer. For large projects set `testCommand` to a fast suite.
 
-Do pokazu krok po kroku bez czekania na model:
-
-```
-scripts/demo-stages.sh ~/agent-gates-demo-stages        # demo-0, demo-2, demo-3; --force nadpisuje
-```
-
-- `demo-0`: świeży koszyk z gotową specyfikacją i planem (bramki SPEC, PLAN i RED na żywo),
-- `demo-2`: krok 1 zrobiony, krok 2 po commicie red, trwa faza green (hooki PreToolUse i Stop),
-- `demo-3`: kroki 1-3 zrobione, AC-4 bez dowodu (`evidence`, `/agent-gates:review`, `verify`).
-
-Commity red/green w etapach robi `gates.mjs`, tak jak przy pracy agenta. Kod i testy kolejnych kroków leżą w [scripts/demo-stages](scripts/demo-stages).
-
-Aplikacja demo to mały koszyk w czystym JavaScripcie (`demo/`), testy na `node:test`, zero zależności. Gotowa specyfikacja i plan funkcji „kody rabatowe” leżą w [examples/kody-rabatowe](examples/kody-rabatowe).
-
-## Czego bramki nie załatwią
-
-- Nie ocenią, czy test sprawdza **właściwą** rzecz. To nadal robi człowiek w review (i agent w drugim kroku `/agent-gates:review`).
-- Nie zatrzymają zdeterminowanego obejścia w Bashu w czasie rzeczywistym. Zatrzyma je `gates green` i CI.
-- `verify` uruchamia testy w każdym commicie red, więc przy wolnych testach CI trwa dłużej. Dla dużych projektów ustaw `testCommand` na szybki zestaw.
-
-## Rozwój
+## Development
 
 ```
 node --test 'tests/*.test.mjs'
 claude plugin validate .
 ```
 
-Licencja: MIT.
+License: MIT.

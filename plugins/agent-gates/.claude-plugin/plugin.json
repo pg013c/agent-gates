@@ -1,7 +1,7 @@
 {
   "name": "agent-gates",
-  "version": "0.1.0",
-  "description": "Spec, plan, red/green TDD i review, w których o przejściu dalej decyduje skrypt, nie agent.",
+  "version": "0.2.0",
+  "description": "Spec, plan, red/green TDD and review where a script, not the agent, decides whether work moves on.",
   "author": {
     "name": "Przemysław Golec"
   },

@@ -25,7 +25,7 @@ class GateError extends Error {}
 function git(args, opts = {}) {
   const r = spawnSync('git', args, { encoding: 'utf8', cwd: opts.cwd ?? root() });
   if (r.status !== 0 && !opts.allowFail) {
-    throw new GateError(`git ${args.join(' ')} nie powiódł się:\n${r.stderr.trim()}`);
+    throw new GateError(`git ${args.join(' ')} failed:\n${r.stderr.trim()}`);
   }
   return r.stdout.trim();
 }
@@ -55,7 +55,7 @@ function config() {
 
 function requireConfig() {
   const cfg = config();
-  if (!cfg) throw new GateError(`Brak ${CONFIG_FILE}. Uruchom najpierw: gates init`);
+  if (!cfg) throw new GateError(`${CONFIG_FILE} not found. Run first: gates init`);
   return cfg;
 }
 
@@ -158,13 +158,13 @@ export function parsePlan(text) {
 
 function readSpec(cfg, feature) {
   const file = path.join(featureDir(cfg, feature), 'spec.md');
-  if (!fs.existsSync(file)) throw new GateError(`Brak specyfikacji: ${path.relative(root(), file)}`);
+  if (!fs.existsSync(file)) throw new GateError(`Spec not found: ${path.relative(root(), file)}`);
   return parseSpec(fs.readFileSync(file, 'utf8'));
 }
 
 function readPlan(cfg, feature) {
   const file = path.join(featureDir(cfg, feature), 'plan.md');
-  if (!fs.existsSync(file)) throw new GateError(`Brak planu: ${path.relative(root(), file)}`);
+  if (!fs.existsSync(file)) throw new GateError(`Plan not found: ${path.relative(root(), file)}`);
   return parsePlan(fs.readFileSync(file, 'utf8'));
 }
 
@@ -172,11 +172,11 @@ function checkSpec(feature) {
   const cfg = requireConfig();
   const spec = readSpec(cfg, feature);
   const problems = [];
-  if (spec.criteria.length === 0) problems.push('Specyfikacja nie ma żadnego kryterium AC-n.');
+  if (spec.criteria.length === 0) problems.push('The spec has no AC-n criteria.');
   if (spec.status !== 'approved') {
-    problems.push(`Status specyfikacji to "${spec.status}". Zmienić go na "approved" może tylko człowiek.`);
+    problems.push(`Spec status is "${spec.status}". Only a human may change it to "approved".`);
   }
-  if (problems.length) throw new GateError(`Bramka SPEC zamknięta:\n- ${problems.join('\n- ')}`);
+  if (problems.length) throw new GateError(`SPEC gate closed:\n- ${problems.join('\n- ')}`);
   return spec;
 }
 
@@ -185,21 +185,21 @@ function checkPlan(feature) {
   const spec = checkSpec(feature);
   const rows = readPlan(cfg, feature);
   const problems = [];
-  if (rows.length === 0) problems.push('Plan nie ma żadnego kroku w tabeli.');
+  if (rows.length === 0) problems.push('The plan table has no steps.');
   const covered = new Set(rows.flatMap((r) => r.criteria));
   for (const ac of spec.criteria) {
-    if (!covered.has(ac)) problems.push(`${ac} nie ma kroku ani testu w planie.`);
+    if (!covered.has(ac)) problems.push(`${ac} has no step or test in the plan.`);
   }
   for (const r of rows) {
-    if (!r.test) problems.push(`Krok ${r.step} nie ma nazwy testu w \`backtickach\`.`);
-    if (r.criteria.length === 0) problems.push(`Krok ${r.step} nie wskazuje żadnego AC.`);
+    if (!r.test) problems.push(`Step ${r.step} has no test name in \`backticks\`.`);
+    if (r.criteria.length === 0) problems.push(`Step ${r.step} points to no AC.`);
     for (const ac of r.criteria) {
-      if (!spec.criteria.includes(ac)) problems.push(`Krok ${r.step} wskazuje ${ac}, którego nie ma w specyfikacji.`);
+      if (!spec.criteria.includes(ac)) problems.push(`Step ${r.step} points to ${ac}, which is not in the spec.`);
     }
   }
   const steps = rows.map((r) => r.step);
-  if (new Set(steps).size !== steps.length) problems.push('Numery kroków w planie się powtarzają.');
-  if (problems.length) throw new GateError(`Bramka PLAN zamknięta:\n- ${problems.join('\n- ')}`);
+  if (new Set(steps).size !== steps.length) problems.push('Step numbers in the plan repeat.');
+  if (problems.length) throw new GateError(`PLAN gate closed:\n- ${problems.join('\n- ')}`);
   return { spec, rows };
 }
 
@@ -216,38 +216,39 @@ function red(feature, stepArg) {
   const step = Number(stepArg);
   const { rows } = checkPlan(feature);
   const row = rows.find((r) => r.step === step);
-  if (!row) throw new GateError(`W planie nie ma kroku ${stepArg}.`);
+  if (!row) throw new GateError(`The plan has no step ${stepArg}.`);
   const current = state();
   if (current.phase === 'green') {
-    throw new GateError(`Trwa faza green kroku ${current.feature}#${current.step}. Najpierw: gates green`);
+    throw new GateError(`Green phase of ${current.feature}#${current.step} is in progress. First: gates green`);
   }
 
   const testFiles = changedFiles().filter((f) => isTestPath(f, cfg.testPaths));
   if (testFiles.length === 0) {
-    throw new GateError('Bramka RED zamknięta: w zmianach nie ma żadnego pliku testów. Najpierw napisz testy.');
+    throw new GateError('RED gate closed: no test file among the changes. Write the tests first.');
   }
 
   const result = runTests(cfg);
   if (result.passed) {
     throw new GateError(
-      'Bramka RED zamknięta: testy przechodzą, zanim powstał kod.\n' +
-        'Test, który nie może się nie udać, niczego nie dowodzi. Popraw test tak, żeby sprawdzał nowe zachowanie.',
+      'RED gate closed: the tests pass before any code was written.\n' +
+        'A test that cannot fail proves nothing. Make the test check the new behaviour, ' +
+        'or, if no failing test is possible, ask the human whether the criterion is needed at all.',
     );
   }
 
   const sha = commit(
-    `test(${feature}): krok ${step}, ${row.test} (red)\n\nRefs: ${row.criteria.join(', ')}\nGates: red ${feature}#${step}`,
+    `test(${feature}): step ${step}, ${row.test} (red)\n\nRefs: ${row.criteria.join(', ')}\nGates: red ${feature}#${step}`,
   );
   saveState({ phase: 'green', feature, step, redCommit: sha, testFiles, stopBlocks: 0 });
-  console.log(`RED ok: testy padają, commit ${sha}. Pliki testów zablokowane do końca fazy green:`);
+  console.log(`RED ok: tests fail, commit ${sha}. Test files locked until the green phase ends:`);
   for (const f of testFiles) console.log(`  - ${f}`);
-  console.log('\nOstatnie linie wyniku testów:\n' + result.output);
+  console.log('\nLast lines of the test output:\n' + result.output);
 }
 
 function green() {
   const cfg = requireConfig();
   const s = state();
-  if (s.phase !== 'green') throw new GateError('Nie trwa żadna faza green. Zacznij od: gates red <feature> <krok>');
+  if (s.phase !== 'green') throw new GateError('No green phase in progress. Start with: gates red <feature> <step>');
 
   const touched = changedFiles().filter((f) => isTestPath(f, cfg.testPaths));
   const sinceRed = git(['diff', '--name-only', s.redCommit, 'HEAD'])
@@ -256,20 +257,20 @@ function green() {
   const changedTests = [...new Set([...touched, ...sinceRed])];
   if (changedTests.length) {
     throw new GateError(
-      'Bramka GREEN zamknięta: od commita red zmieniły się pliki testów:\n' +
+      'GREEN gate closed: test files changed since the red commit:\n' +
         changedTests.map((f) => `  - ${f}`).join('\n') +
-        '\nPrzywróć je (git checkout ' + s.redCommit + ' -- <plik>) i popraw kod, nie testy.',
+        '\nRestore them (git checkout ' + s.redCommit + ' -- <file>) and fix the code, not the tests.',
     );
   }
 
   const result = runTests(cfg);
   if (!result.passed) {
-    throw new GateError('Bramka GREEN zamknięta: testy nadal padają.\n' + result.output);
+    throw new GateError('GREEN gate closed: the tests still fail.\n' + result.output);
   }
 
-  const sha = commit(`feat(${s.feature}): krok ${s.step} (green)\n\nGates: green ${s.feature}#${s.step}`);
+  const sha = commit(`feat(${s.feature}): step ${s.step} (green)\n\nGates: green ${s.feature}#${s.step}`);
   clearState();
-  console.log(`GREEN ok: wszystkie testy przechodzą, testy nietknięte od ${s.redCommit}, commit ${sha}.`);
+  console.log(`GREEN ok: all tests pass, tests untouched since ${s.redCommit}, commit ${sha}.`);
 }
 
 // ---------- hooks ----------
@@ -307,9 +308,9 @@ function guard() {
     const locked = (s.testFiles ?? []).filter((f) => cmd.includes(f) || cmd.includes(path.basename(f)));
     if (locked.length && (WRITE_COMMAND.test(cmd) || locked.some((f) => redirectsInto(cmd, f)))) {
       process.stderr.write(
-        `agent-gates: faza green, testy są zablokowane (${locked.join(', ')}). ` +
-          'Popraw kod tak, żeby przechodził testy w obecnej postaci. ' +
-          'Jeśli test jest błędny, zatrzymaj się i wyjaśnij to człowiekowi.\n',
+        `agent-gates: green phase, the tests are locked (${locked.join(', ')}). ` +
+          'Fix the code so it passes the tests as they are. ' +
+          'If a test is wrong, stop and explain it to the human.\n',
       );
       return 2;
     }
@@ -322,9 +323,9 @@ function guard() {
   if (rel.startsWith('..')) return 0;
   if (isTestPath(rel, cfg.testPaths)) {
     process.stderr.write(
-      `agent-gates: "${rel}" to plik testów, a trwa faza green kroku ${s.feature}#${s.step}. ` +
-        'Popraw kod tak, żeby przechodził testy w obecnej postaci. ' +
-        'Jeśli test jest błędny, zatrzymaj się i wyjaśnij to człowiekowi.\n',
+      `agent-gates: "${rel}" is a test file and the green phase of ${s.feature}#${s.step} is in progress. ` +
+        'Fix the code so it passes the tests as they are. ' +
+        'If a test is wrong, stop and explain it to the human.\n',
     );
     return 2;
   }
@@ -344,7 +345,7 @@ function stop() {
   const blocks = (s.stopBlocks ?? 0) + 1;
   if (blocks > MAX_STOP_BLOCKS) {
     saveState({ ...s, stopBlocks: 0 });
-    process.stderr.write(`agent-gates: testy nadal padają po ${MAX_STOP_BLOCKS} próbach, oddaję sterowanie człowiekowi.\n`);
+    process.stderr.write(`agent-gates: tests still fail after ${MAX_STOP_BLOCKS} attempts, handing control back to the human.\n`);
     return 0;
   }
   saveState({ ...s, stopBlocks: blocks });
@@ -352,8 +353,8 @@ function stop() {
     JSON.stringify({
       decision: 'block',
       reason:
-        `agent-gates: nie kończ jeszcze, testy padają (próba ${blocks}/${MAX_STOP_BLOCKS}). ` +
-        'Napraw kod albo powiedz wprost, czego nie udało się zrobić.\n\n' +
+        `agent-gates: do not stop yet, the tests fail (attempt ${blocks}/${MAX_STOP_BLOCKS}). ` +
+        'Fix the code, or say plainly what you could not do.\n\n' +
         result.output,
     }),
   );
@@ -396,21 +397,21 @@ function evidence(feature) {
   const cfg = requireConfig();
   const { spec, rows } = checkPlan(feature);
   const found = pairs(trailers('HEAD'), cfg);
-  const lines = ['| AC | Krok | Test | Red | Green | Wynik |', '|---|---|---|---|---|---|'];
+  const lines = ['| AC | Step | Test | Red | Green | Result |', '|---|---|---|---|---|---|'];
   let ok = true;
   for (const ac of spec.criteria) {
     for (const r of rows.filter((x) => x.criteria.includes(ac))) {
       const p = found.get(`${feature}#${r.step}`) ?? {};
-      let verdict = '✅ dowód';
-      if (!p.red) verdict = '❌ brak commita red';
-      else if (!p.green) verdict = '⏳ brak commita green';
-      else if (p.testsChanged.length) verdict = `❌ test zmieniony po red (${p.testsChanged.join(', ')})`;
+      let verdict = '✅ proven';
+      if (!p.red) verdict = '❌ no red commit';
+      else if (!p.green) verdict = '⏳ no green commit';
+      else if (p.testsChanged.length) verdict = `❌ test changed after red (${p.testsChanged.join(', ')})`;
       if (!verdict.startsWith('✅')) ok = false;
       lines.push(`| ${ac} | ${r.step} | \`${r.test}\` | ${p.red ?? '-'} | ${p.green ?? '-'} | ${verdict} |`);
     }
   }
   console.log(lines.join('\n'));
-  console.log(ok ? '\nWszystkie kryteria mają dowód.' : '\nNie wszystkie kryteria mają dowód.');
+  console.log(ok ? '\nEvery criterion has evidence.' : '\nNot every criterion has evidence.');
   return ok ? 0 : 1;
 }
 
@@ -429,7 +430,7 @@ function missingEvidence(cfg, found) {
     for (const ac of spec.criteria) {
       const steps = rows.filter((r) => r.criteria.includes(ac));
       const done = steps.length > 0 && steps.every((r) => found.some((p) => p.feature === feature && p.step === r.step && p.red && p.green));
-      if (!done) problems.push(`${feature}: ${ac} nie ma dowodu (brak pary red/green dla jego kroku)`);
+      if (!done) problems.push(`${feature}: ${ac} has no evidence (no red/green pair for its step)`);
     }
   }
   return problems;
@@ -445,14 +446,14 @@ function verify(base) {
     for (const p of found) {
       const key = `${p.feature}#${p.step}`;
       if (!p.red) {
-        problems.push(`${key}: commit green bez commita red`);
+        problems.push(`${key}: green commit without a red commit`);
         continue;
       }
       if (!p.green) {
-        problems.push(`${key}: commit red bez commita green`);
+        problems.push(`${key}: red commit without a green commit`);
         continue;
       }
-      if (p.testsChanged.length) problems.push(`${key}: testy zmienione między red i green (${p.testsChanged.join(', ')})`);
+      if (p.testsChanged.length) problems.push(`${key}: tests changed between red and green (${p.testsChanged.join(', ')})`);
       const dir = path.join(tmp, p.red);
       git(['worktree', 'add', '--detach', '-q', dir, p.red]);
       // Reuse installed dependencies instead of installing them per commit.
@@ -462,21 +463,21 @@ function verify(base) {
       }
       const atRed = runTests(cfg, dir);
       git(['worktree', 'remove', '--force', dir]);
-      if (atRed.passed) problems.push(`${key}: w commicie red ${p.red} testy przechodziły, więc red niczego nie dowodzi`);
-      else console.log(`${key}: red ${p.red} padał ✅, green ${p.green}`);
+      if (atRed.passed) problems.push(`${key}: tests passed at red commit ${p.red}, so the red proves nothing`);
+      else console.log(`${key}: red ${p.red} failed ✅, green ${p.green}`);
     }
     problems.push(...missingEvidence(cfg, found));
     const head = runTests(cfg);
-    if (!head.passed) problems.push('HEAD: testy padają\n' + head.output);
+    if (!head.passed) problems.push('HEAD: tests fail\n' + head.output);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
     git(['worktree', 'prune'], { allowFail: true });
   }
   if (problems.length) {
-    console.log(`\nVERIFY: ${problems.length} problem(ów):\n- ${problems.join('\n- ')}`);
+    console.log(`\nVERIFY: ${problems.length} problem(s):\n- ${problems.join('\n- ')}`);
     return 1;
   }
-  console.log(`\nVERIFY ok: ${found.length} par red/green, każdy red padał, testy nietknięte, HEAD zielony.`);
+  console.log(`\nVERIFY ok: ${found.length} red/green pair(s), every red failed, tests untouched, HEAD green.`);
   return 0;
 }
 
@@ -495,28 +496,28 @@ function init() {
   // A copy of this script in the project, so CI can run `node .gates/gates.mjs verify` without the plugin.
   fs.copyFileSync(fileURLToPath(import.meta.url), path.join(dir, 'gates.mjs'));
   console.log(
-    `Gotowe: ${CONFIG_FILE} (ustaw testCommand i testPaths), .gates/gates.mjs dla CI, ${STATE_FILE} w .gitignore.`,
+    `Done: ${CONFIG_FILE} (set testCommand and testPaths), .gates/gates.mjs for CI, ${STATE_FILE} in .gitignore.`,
   );
 }
 
 function status() {
   const s = state();
-  if (!s.phase) console.log('Brak aktywnej fazy. Następny krok: gates red <feature> <krok>');
-  else console.log(`Faza ${s.phase}: ${s.feature}#${s.step}, red ${s.redCommit}, zablokowane: ${(s.testFiles ?? []).join(', ')}`);
+  if (!s.phase) console.log('No active phase. Next: gates red <feature> <step>');
+  else console.log(`Phase ${s.phase}: ${s.feature}#${s.step}, red ${s.redCommit}, locked: ${(s.testFiles ?? []).join(', ')}`);
 }
 
 // ---------- main ----------
 
-const USAGE = `gates <komenda>
-  init                      utwórz .gates/config.json
-  check-spec <feature>      specyfikacja ma kryteria AC-n i status approved
-  check-plan <feature>      każde AC ma krok i test w planie
-  red <feature> <krok>      testy muszą padać; commit red, blokada testów
-  green                     testy nietknięte i zielone; commit green
-  status                    bieżąca faza
-  evidence <feature>        tabela dowodów AC → test → red → green
-  verify [--base <ref>]     CI: każdy red padał, testy nietknięte, HEAD zielony
-  hook guard | hook stop    hooki Claude Code (PreToolUse, Stop)`;
+const USAGE = `gates <command>
+  init                      create .gates/config.json
+  check-spec <feature>      the spec has AC-n criteria and status approved
+  check-plan <feature>      every AC has a step and a test in the plan
+  red <feature> <step>      tests must fail; red commit, tests locked
+  green                     tests untouched and passing; green commit
+  status                    current phase
+  evidence <feature>        evidence table AC → test → red → green
+  verify [--base <ref>]     CI: every red failed, tests untouched, HEAD green
+  hook guard | hook stop    Claude Code hooks (PreToolUse, Stop)`;
 
 export function main(argv) {
   const [cmd, ...args] = argv;
@@ -531,11 +532,11 @@ export function main(argv) {
         return 0;
       case 'check-plan': {
         const { rows } = checkPlan(need(args[0], 'feature'));
-        console.log(`PLAN ok: ${rows.length} kroków, każde AC ma test.`);
+        console.log(`PLAN ok: ${rows.length} step(s), every AC has a test.`);
         return 0;
       }
       case 'red':
-        red(need(args[0], 'feature'), need(args[1], 'krok'));
+        red(need(args[0], 'feature'), need(args[1], 'step'));
         return 0;
       case 'green':
         green();
@@ -552,7 +553,7 @@ export function main(argv) {
       case 'hook':
         if (args[0] === 'guard') return guard();
         if (args[0] === 'stop') return stop();
-        throw new GateError('hook: guard albo stop');
+        throw new GateError('hook: guard or stop');
       default:
         console.log(USAGE);
         return cmd ? 1 : 0;
@@ -567,7 +568,7 @@ export function main(argv) {
 }
 
 function need(value, name) {
-  if (!value) throw new GateError(`Brakuje argumentu: <${name}>\n\n${USAGE}`);
+  if (!value) throw new GateError(`Missing argument: <${name}>\n\n${USAGE}`);
   return value;
 }
 

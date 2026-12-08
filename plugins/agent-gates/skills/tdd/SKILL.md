@@ -1,35 +1,35 @@
 ---
 name: tdd
-description: Jeden krok planu jako para commitów red/green - najpierw testy, które muszą padać (gates red), potem kod, który je przechodzi bez zmieniania testów (gates green). W fazie green hook blokuje edycję testów, a agent nie zakończy pracy przy czerwonych testach. Użyj do każdej implementacji po /agent-gates:plan.
-argument-hint: "<feature> <krok>"
+description: One plan step as a red/green pair of commits - first tests that must fail (gates red), then code that passes them without changing the tests (gates green). In the green phase a hook blocks test edits, and the agent cannot stop while tests are red. Use for every implementation after /agent-gates:plan.
+argument-hint: "<feature> <step>"
 ---
 
-# /agent-gates:tdd <feature> <krok>
+# /agent-gates:tdd <feature> <step>
 
-Bramka TDD: dowodem, że test coś sprawdza, jest to, że najpierw padał. Dowodem, że kod spełnia wymaganie, jest to, że przechodzi test, którego nikt nie dopasował do kodu.
+TDD gate: the proof that a test checks something is that it failed first. The proof that the code meets the requirement is that it passes a test nobody bent to fit the code.
 
-Skrypt bramek: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <komenda>` (poniżej: `gates`). Commity robi skrypt, nie Ty.
+Gates script: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <command>` (below: `gates`). The script makes the commits, not you.
 
 ## Red
 
-1. Uruchom `gates status`. Jeśli trwa faza green innego kroku, dokończ ją najpierw.
-2. Przeczytaj krok `<krok>` w `plan.md` i kryteria, które wskazuje.
-3. Napisz test o nazwie dokładnie takiej, jak w planie. Test sprawdza zachowanie z kryterium, nie szczegóły implementacji.
-4. Dodaj tylko te zaślepki w kodzie, bez których test się nie załaduje (sygnatura funkcji, która nic nie robi albo rzuca „not implemented”). Bez logiki.
-5. Uruchom `gates red <feature> <krok>`.
-   - Jeśli bramka jest zamknięta, bo testy przechodzą: test niczego nie sprawdza. Popraw test, nie obchodź bramki.
-   - Jeśli przejdzie: skrypt robi commit red i blokuje pliki testów.
-6. Nie kończ tury między napisaniem testu a `gates red`. Hook `Stop` widzi padające testy i nie pozwoli zakończyć. Jeśli musisz zapytać człowieka o coś przed `gates red`, najpierw cofnij swój test.
+1. Run `gates status`. If the green phase of another step is in progress, finish it first.
+2. Read step `<step>` in `plan.md` and the criteria it points to.
+3. Write a test named exactly as in the plan. The test checks the behaviour from the criterion, not implementation details.
+4. Add only the stubs without which the test will not load (a function signature that does nothing or throws "not implemented"). No logic.
+5. Run `gates red <feature> <step>`.
+   - If the gate is closed because the tests pass: the test checks nothing. Fix the test, do not work around the gate. If you cannot write a test that fails against the current code, the criterion may already hold or be impossible to break: stop, remove your test and ask the human whether the spec needs to change.
+   - If it passes: the script makes the red commit and locks the test files.
+6. Do not end your turn between writing the test and `gates red`. The `Stop` hook sees failing tests and will not let you stop. If you must ask the human something before `gates red`, revert your test first.
 
 ## Green
 
-1. Napisz najmniejszą zmianę w kodzie, po której testy przejdą.
-2. **Nie dotykaj plików testów.** Hook i tak odmówi edycji. Jeśli uważasz, że test jest błędny, zatrzymaj się, wyjaśnij to człowiekowi i czekaj na decyzję. Nie próbuj obejść blokady przez Bash.
-3. Uruchom `gates green`. Skrypt sprawdza, że testy są nietknięte od commita red i że cały zestaw testów przechodzi, potem robi commit green.
-4. Jeśli bramka jest zamknięta, czytaj powód i popraw kod.
+1. Write the smallest code change that makes the tests pass.
+2. **Do not touch the test files.** The hook will refuse the edit anyway. If you think a test is wrong, stop, explain it to the human and wait for a decision. Do not try to get around the lock through Bash.
+3. Run `gates green`. The script checks that the tests are untouched since the red commit and that the whole suite passes, then makes the green commit.
+4. If the gate is closed, read the reason and fix the code.
 
-## Na koniec
+## At the end
 
-- Raport: krok, kryteria, oba hashe commitów, coś zaskakującego.
-- Jeden krok na wywołanie, chyba że człowiek poprosi o więcej.
-- Po ostatnim kroku zaproponuj `/agent-gates:review <feature>`.
+- Report: step, criteria, both commit hashes, anything surprising.
+- One step per call, unless the human asks for more.
+- After the last step suggest `/agent-gates:review <feature>`.

@@ -1,5 +1,5 @@
-# Skopiuj do .github/workflows/agent-gates.yml w swoim projekcie.
-# Wymaga .gates/gates.mjs i .gates/config.json w repozytorium (tworzy je `gates init`).
+# Copy to .github/workflows/agent-gates.yml in your project.
+# Needs .gates/gates.mjs and .gates/config.json in the repository (`gates init` creates them).
 name: agent-gates
 
 on:
@@ -14,10 +14,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # verify potrzebuje historii, żeby uruchomić testy w commitach red
+          fetch-depth: 0 # verify needs the history to run the tests at red commits
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci
-      - name: Każdy red padał, testy nietknięte, HEAD zielony
+      - name: Every red failed, tests untouched, HEAD green
         run: node .gates/gates.mjs verify --base "origin/${{ github.base_ref }}"

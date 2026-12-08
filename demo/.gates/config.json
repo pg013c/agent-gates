@@ -1,5 +1,0 @@
-{
-  "testCommand": "npm test --silent",
-  "testPaths": ["**/*.test.*", "test/**"],
-  "featuresDir": "docs/features"
-}

@@ -1,4 +1,0 @@
-
-test('nieznany kod rzuca błąd', () => {
-  assert.throws(() => applyDiscount(5000, 'LATO50'), /Nieznany kod rabatowy/);
-});

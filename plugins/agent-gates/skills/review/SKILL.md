@@ -1,35 +1,35 @@
 ---
 name: review
-description: Przegląd funkcji oparty na dowodach - najpierw tabela z gates evidence (każde kryterium AC → test → commit red → commit green → wynik), dopiero potem przegląd jakościowy kodu. Kryterium bez dowodu jest niezaliczone, niezależnie od tego, jak wygląda kod. Użyj po ostatnim kroku /agent-gates:tdd.
+description: Evidence-first review of a feature - first the table from gates evidence (every AC criterion → test → red commit → green commit → result), only then a qualitative code review. A criterion without evidence fails, however good the code looks. Use after the last /agent-gates:tdd step.
 argument-hint: "<feature>"
 ---
 
 # /agent-gates:review <feature>
 
-Bramka REVIEW: przegląd zaczyna się od faktów z gita, a nie od wrażenia „kod wygląda dobrze”.
+REVIEW gate: the review starts from facts in git, not from the impression that "the code looks fine".
 
-Skrypt bramek: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <komenda>` (poniżej: `gates`).
+Gates script: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <command>` (below: `gates`).
 
-## Kroki
+## Steps
 
-1. Uruchom `gates evidence <feature>` i wklej tabelę do raportu bez zmian. Kryterium z ❌ albo ⏳ jest niezaliczone. Nie interpretuj go na korzyść kodu.
-2. Dla każdego kryterium z ✅ przeczytaj test i sprawdź, czy naprawdę sprawdza to, co mówi kryterium w `spec.md`. Test, który przechodzi, ale sprawdza coś innego, to znalezisko.
-3. Przejrzyj diff funkcji (`git diff <pierwszy red>^..HEAD`): błędy, przypadki brzegowe spoza kryteriów, bezpieczeństwo, czytelność.
-4. Zapisz `docs/features/<feature>/review.md`:
+1. Run `gates evidence <feature>` and paste the table into the report unchanged. A criterion with ❌ or ⏳ fails. Do not read it in the code's favour.
+2. For every criterion with ✅ read the test and check that it really checks what the criterion in `spec.md` says. A test that passes but checks something else is a finding. So is a criterion whose examples leave its rule open to more than one reading.
+3. Review the feature diff (`git diff <first red>^..HEAD`): bugs, edge cases outside the criteria, security, readability.
+4. Write `docs/features/<feature>/review.md`:
 
    ```markdown
    # Review: <feature>
 
-   ## Dowody
-   <tabela z gates evidence>
+   ## Evidence
+   <table from gates evidence>
 
-   ## Znaleziska
-   | # | Waga | Plik:linia | Co jest nie tak | Propozycja |
+   ## Findings
+   | # | Severity | File:line | What is wrong | Proposal |
    |---|---|---|---|---|
 
-   ## Werdykt
-   <gotowe do merge / do poprawy: co konkretnie>
+   ## Verdict
+   <ready to merge / needs work: what exactly>
    ```
 
-5. Werdykt „gotowe” tylko wtedy, gdy wszystkie kryteria mają ✅ i nie ma znalezisk o wadze wysokiej. Ostateczną decyzję podejmuje człowiek.
-6. Przypomnij, że w CI ta sama kontrola działa jako `gates verify --base <gałąź bazowa>` i dodatkowo uruchamia testy w każdym commicie red. Odrzuca też funkcję, w której choć jedno kryterium nie ma pary red/green.
+5. Verdict "ready" only when every criterion has ✅ and there is no high-severity finding. The final decision is the human's.
+6. Remind that in CI the same check runs as `gates verify --base <base branch>` and also runs the tests at every red commit. It also rejects a feature in which even one criterion has no red/green pair.

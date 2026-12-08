@@ -1,5 +1,0 @@
-
-test('MINUS20 działa od 100 zł', () => {
-  assert.equal(applyDiscount(10000, 'MINUS20'), 8000);
-  assert.equal(applyDiscount(9999, 'MINUS20'), 9999);
-});

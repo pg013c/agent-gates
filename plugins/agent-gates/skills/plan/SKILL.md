@@ -1,35 +1,35 @@
 ---
 name: plan
-description: Plan implementacji zaakceptowanej specyfikacji - tabela kroków, w której każde kryterium AC ma krok i nazwany test, sprawdzana skryptem (gates check-plan). Użyj po /agent-gates:spec, przed /agent-gates:tdd.
+description: Implementation plan for an approved spec - a table of steps in which every AC criterion has a step and a named test, checked by a script (gates check-plan). Use after /agent-gates:spec, before /agent-gates:tdd.
 argument-hint: "<feature>"
 ---
 
 # /agent-gates:plan <feature>
 
-Bramka PLAN: każde kryterium akceptacji ma krok i test, zanim powstanie pierwsza linia kodu. Sprawdza to skrypt, nie agent.
+PLAN gate: every acceptance criterion has a step and a test before the first line of code. A script checks it, not the agent.
 
-Skrypt bramek: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <komenda>` (poniżej: `gates`).
+Gates script: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <command>` (below: `gates`).
 
-## Kroki
+## Steps
 
-1. Uruchom `gates check-spec <feature>`. Jeśli bramka jest zamknięta, zatrzymaj się i pokaż powód.
-2. Przeczytaj `spec.md` i kod, którego dotyczy.
-3. Zapisz `docs/features/<feature>/plan.md`. Najważniejsza jest tabela, którą czyta skrypt:
+1. Run `gates check-spec <feature>`. If the gate is closed, stop and show the reason.
+2. Read `spec.md` and the code it touches.
+3. Write `docs/features/<feature>/plan.md`. What matters most is the table the script reads:
 
    ```markdown
    # Plan: <feature>
 
-   | Krok | AC | Test | Pliki |
+   | Step | AC | Test | Files |
    |---|---|---|---|
-   | 1 | AC-1 | `nazwa testu dokładnie jak w kodzie` | src/..., test/... |
+   | 1 | AC-1 | `test name exactly as in the code` | src/..., test/... |
    | 2 | AC-2, AC-3 | `...` | ... |
 
-   ## Uwagi
-   <decyzje i ryzyka, krótko>
+   ## Notes
+   <decisions and risks, briefly>
    ```
 
-   - Jeden krok = jedna para commitów red/green, mała i niezależna.
-   - Nazwa testu w `backtickach` to dokładnie nazwa, którą test będzie miał w kodzie.
-   - Kroki w kolejności, w której da się je zrobić.
-4. Uruchom `gates check-plan <feature>`. Jeśli wypisze braki, popraw plan i uruchom ponownie, aż przejdzie.
-5. Pokaż tabelę człowiekowi. Następny krok: `/agent-gates:tdd <feature> 1`.
+   - One step = one red/green pair of commits, small and independent.
+   - The test name in `backticks` is exactly the name the test will have in the code.
+   - Steps in the order they can be done.
+4. Run `gates check-plan <feature>`. If it lists gaps, fix the plan and run it again until it passes.
+5. Show the table to the human. Next: `/agent-gates:tdd <feature> 1`.

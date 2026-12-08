@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "agent-gates",
-  "description": "Bramki jakości dla agentów AI: dowód zamiast deklaracji.",
+  "description": "Quality gates for AI coding agents: evidence instead of claims.",
   "owner": {
     "name": "Przemysław Golec",
     "url": "https://github.com/pg013c"
@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "agent-gates",
-      "description": "Spec, plan, red/green TDD i review, w których o przejściu dalej decyduje skrypt, nie agent: testy zablokowane w fazie green, agent nie skończy przy czerwonych testach, CI sprawdza, że każdy red naprawdę padał.",
+      "description": "Spec, plan, red/green TDD and review where a script, not the agent, decides whether work moves on: tests locked in the green phase, the agent cannot stop on red tests, CI checks that every red really failed.",
       "source": "./plugins/agent-gates",
       "category": "workflow"
     }

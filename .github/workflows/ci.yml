@@ -16,10 +16,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Testy skryptu bramek
+      - name: Gates script tests
         run: |
           git config --global user.email ci@example.com
           git config --global user.name ci
           node --test 'tests/*.test.mjs'
-      - name: Demo przechodzi swoje testy
-        run: cd demo && npm test
