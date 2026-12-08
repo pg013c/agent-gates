@@ -42,10 +42,10 @@ or run `/agent-gates:init`: the agent works out the test command and test paths,
 /agent-gates:spec discount-codes     interview → spec.md with AC-1, AC-2... (status: draft)
                                      you change the status to approved
 /agent-gates:plan discount-codes     table: step → AC → test name, checked by the script
-/agent-gates:tdd discount-codes 1    test fails → red commit → code → green commit
-/agent-gates:tdd discount-codes 2    ...
-/agent-gates:tdd-red discount-codes 3    only the red commit, then stop (tests locked)
-/agent-gates:tdd-green                   the code for the waiting red commit, then the green commit
+/agent-gates:tdd discount-codes      every remaining step: test fails → red commit → code → green commit
+/agent-gates:tdd discount-codes 2    only step 2
+/agent-gates:tdd-red discount-codes  only the red commit of the next step, then stop (tests locked)
+/agent-gates:tdd-green               the code for the waiting red commit, then the green commit
 /agent-gates:review discount-codes   evidence table, then a qualitative review
 ```
 

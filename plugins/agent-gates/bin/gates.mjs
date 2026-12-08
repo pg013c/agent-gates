@@ -211,10 +211,32 @@ function commit(message) {
   return git(['rev-parse', '--short', 'HEAD']);
 }
 
+// The first plan step that has no green commit yet, or undefined when every step is done.
+function nextStep(cfg, feature, rows) {
+  const found = pairs(trailers('HEAD'), cfg);
+  return rows.find((r) => !found.get(`${feature}#${r.step}`)?.green);
+}
+
+function next(feature) {
+  const cfg = requireConfig();
+  const { rows } = checkPlan(feature);
+  const row = nextStep(cfg, feature, rows);
+  if (!row) {
+    console.log(`All ${rows.length} step(s) of ${feature} have a green commit. Next: /agent-gates:review ${feature}`);
+    return;
+  }
+  console.log(`Next: step ${row.step} (${row.criteria.join(', ')}), test \`${row.test}\``);
+}
+
 function red(feature, stepArg) {
   const cfg = requireConfig();
-  const step = Number(stepArg);
   const { rows } = checkPlan(feature);
+  if (stepArg === undefined) {
+    const row = nextStep(cfg, feature, rows);
+    if (!row) throw new GateError(`Every step of ${feature} already has a green commit.`);
+    stepArg = String(row.step);
+  }
+  const step = Number(stepArg);
   const row = rows.find((r) => r.step === step);
   if (!row) throw new GateError(`The plan has no step ${stepArg}.`);
   const current = state();
@@ -512,7 +534,7 @@ function init() {
 
 function status() {
   const s = state();
-  if (!s.phase) console.log('No active phase. Next: gates red <feature> <step>');
+  if (!s.phase) console.log('No active phase. Next: gates red <feature> [step]');
   else console.log(`Phase ${s.phase}: ${s.feature}#${s.step}, red ${s.redCommit}, locked: ${(s.testFiles ?? []).join(', ')}`);
 }
 
@@ -522,7 +544,8 @@ const USAGE = `gates <command>
   init                      create .gates/config.json
   check-spec <feature>      the spec has AC-n criteria and status approved
   check-plan <feature>      every AC has a step and a test in the plan
-  red <feature> <step>      tests must fail; red commit, tests locked
+  next <feature>            the first plan step without a green commit
+  red <feature> [step]      tests must fail; red commit, tests locked (default: next step)
   green                     tests untouched and passing; green commit
   status                    current phase
   evidence <feature>        evidence table AC → test → red → green
@@ -546,7 +569,10 @@ export function main(argv) {
         return 0;
       }
       case 'red':
-        red(need(args[0], 'feature'), need(args[1], 'step'));
+        red(need(args[0], 'feature'), args[1]);
+        return 0;
+      case 'next':
+        next(need(args[0], 'feature'));
         return 0;
       case 'green':
         green();

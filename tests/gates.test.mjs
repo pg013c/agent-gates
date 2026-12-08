@@ -107,8 +107,10 @@ test('red refuses without test changes and with passing tests', () => {
 
 test('full cycle: red, guard, stop, green, evidence, verify', () => {
   const dir = project();
+  assert.match(run(dir, ['next', 'discount']).out, /Next: step 1 /);
   fs.writeFileSync(path.join(dir, 'test/price.test.js'), FAILING_TEST);
-  const r = run(dir, ['red', 'discount', '1']);
+  // Without a step number, red takes the next step of the plan.
+  const r = run(dir, ['red', 'discount']);
   assert.equal(r.code, 0, r.out);
   assert.match(sh(dir, 'git log -1 --format=%B'), /Gates: red discount#1/);
 
@@ -133,6 +135,7 @@ test('full cycle: red, guard, stop, green, evidence, verify', () => {
   assert.equal(run(dir, ['hook', 'stop'], '{}').stdout, '');
   const g = run(dir, ['green']);
   assert.equal(g.code, 0, g.out);
+  assert.match(run(dir, ['next', 'discount']).out, /Next: step 2 /);
 
   const ev = run(dir, ['evidence', 'discount']);
   assert.match(ev.out, /\| AC-1 \| 1 .*✅ proven/);

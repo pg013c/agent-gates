@@ -1,22 +1,28 @@
 ---
 name: tdd
-description: One plan step as a red/green pair of commits - first tests that must fail (gates red), then code that passes them without changing the tests (gates green). In the green phase a hook blocks test edits, and the agent cannot stop while tests are red. Use for every implementation after /agent-gates:plan.
-argument-hint: "<feature> <step>"
+description: Implement the plan as red/green pairs of commits - for each step first tests that must fail (gates red), then code that passes them without changing the tests (gates green). Without a step number it runs every remaining step of the plan in order. In the green phase a hook blocks test edits, and the agent cannot stop while tests are red. Use for every implementation after /agent-gates:plan.
+argument-hint: "<feature> [step]"
 ---
 
-# /agent-gates:tdd <feature> <step>
+# /agent-gates:tdd <feature> [step]
 
 TDD gate: the proof that a test checks something is that it failed first. The proof that the code meets the requirement is that it passes a test nobody bent to fit the code.
 
 Gates script: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <command>` (below: `gates`). The script makes the commits, not you.
 
+## Which steps
+
+- With `[step]`: that one step.
+- Without it: every step of the plan that has no green commit yet, in order. `gates next <feature>` names the next one. Repeat Red and Green below for each step, without stopping in between, until `gates next` says every step is done.
+- Stop early only when a gate needs a human decision (a RED gate that no honest test can pass, a test you think is wrong). Report how far you got.
+
 ## Red
 
 1. Run `gates status`. If the green phase of another step is in progress, finish it first.
-2. Read step `<step>` in `plan.md` and the criteria it points to.
+2. Read the step in `plan.md` and the criteria it points to.
 3. Write a test named exactly as in the plan. The test checks the behaviour from the criterion, not implementation details.
 4. Add only the stubs without which the test will not load (a function signature that does nothing or throws "not implemented"). No logic.
-5. Run `gates red <feature> <step>`. Always write the test and run the gate, even if you expect the criterion to hold already: the gate decides, not you.
+5. Run `gates red <feature> <step>` with the step's number. Always write the test and run the gate, even if you expect the criterion to hold already: the gate decides, not you.
    - If the gate is closed because the tests pass: the test checks nothing. Fix the test once if it missed the behaviour, but do not bend it (impossible inputs, assertions on internals) just to make it fail. If no honest failing test is possible, the criterion already holds or cannot be broken: stop, remove your test, show the gate's message and ask the human whether the spec needs to change.
    - If it passes: the script makes the red commit and locks the test files.
 6. Do not end your turn between writing the test and `gates red`. The `Stop` hook sees failing tests and will not let you stop. If you must ask the human something before `gates red`, revert your test first.
@@ -30,6 +36,6 @@ Gates script: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <command>` (below: `ga
 
 ## At the end
 
-- Report: step, criteria, both commit hashes, anything surprising.
-- One step per call, unless the human asks for more.
-- After the last step suggest `/agent-gates:review <feature>`.
+- Report per step: criteria and both commit hashes, then anything surprising.
+- Show `gates evidence <feature>`.
+- When every step is done suggest `/agent-gates:review <feature>`.
