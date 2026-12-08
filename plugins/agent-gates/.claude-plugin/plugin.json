@@ -1,6 +1,6 @@
 {
   "name": "agent-gates",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Init, spec, plan, red/green TDD and review where a script, not the agent, decides whether work moves on.",
   "author": {
     "name": "Przemysław Golec"

@@ -8,7 +8,7 @@ A Claude Code plugin with commands for init, spec, plan, red/green TDD and revie
 |---|---|---|
 | SPEC | the requirement has numbered AC-n criteria and a human approved it | `gates check-spec` |
 | PLAN | every criterion has a step and a named test | `gates check-plan` |
-| RED | the tests exist and **fail** before the code exists | `gates red`, which makes the commit itself |
+| RED | a test named as in the plan exists and the tests **fail** before the code exists | `gates red`, which makes the commit itself |
 | GREEN | the tests are **untouched** since the red commit and pass | `PreToolUse` hook blocks test edits, `gates green` checks the diff |
 | STOP | the agent cannot stop while tests are red | `Stop` hook |
 | REVIEW | every criterion has a red → green pair of commits | `gates evidence` |
@@ -49,7 +49,7 @@ or run `/agent-gates:init`: the agent works out the test command and test paths,
 /agent-gates:review discount-codes   evidence table, then a qualitative review
 ```
 
-Example evidence table (`gates evidence discount-codes`):
+Example evidence table (`gates evidence discount-codes`; without a feature it shows every feature):
 
 ```
 | AC   | Step | Test                              | Red     | Green   | Result           |
@@ -94,7 +94,7 @@ Ready-made workflow: [examples/github-workflow.yml](examples/github-workflow.yml
 
 ## What the gates won't catch
 
-- They cannot judge whether a test checks the **right** thing. A human still does that in review (and the agent in the second part of `/agent-gates:review`).
+- They cannot judge whether a test checks the **right** thing. `gates red` checks that a test with the plan's name exists, not what it asserts. A human still does that in review (and the agent in the second part of `/agent-gates:review`).
 - They cannot tell that a spec is missing an example. If the criteria allow two readings, both implementations pass every gate.
 - They do not stop a determined workaround in Bash in real time. `gates green` and CI do.
 - `verify` runs the tests at every red commit, so with slow tests CI takes longer. For large projects set `testCommand` to a fast suite.

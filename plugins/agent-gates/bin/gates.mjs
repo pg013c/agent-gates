@@ -124,6 +124,14 @@ function tail(text, lines) {
   return text.trimEnd().split('\n').slice(-lines).join('\n');
 }
 
+// The plan's test name must appear in a changed test file, also when the code escapes its quotes.
+function containsTestName(file, name) {
+  const full = path.join(root(), file);
+  if (!fs.existsSync(full)) return false;
+  const text = fs.readFileSync(full, 'utf8');
+  return [name, name.replace(/'/g, "\\'"), name.replace(/"/g, '\\"')].some((n) => text.includes(n));
+}
+
 function changedFiles() {
   const tracked = git(['diff', '--name-only', 'HEAD']).split('\n').filter(Boolean);
   const untracked = git(['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean);
@@ -247,6 +255,12 @@ function red(feature, stepArg) {
   const testFiles = changedFiles().filter((f) => isTestPath(f, cfg.testPaths));
   if (testFiles.length === 0) {
     throw new GateError('RED gate closed: no test file among the changes. Write the tests first.');
+  }
+  if (!testFiles.some((f) => containsTestName(f, row.test))) {
+    throw new GateError(
+      `RED gate closed: no test named \`${row.test}\` in the changed test files (${testFiles.join(', ')}).\n` +
+        'Name the test exactly as in the plan, so the evidence table points to a test that exists.',
+    );
   }
 
   const result = runTests(cfg);
@@ -425,6 +439,34 @@ function pairs(marks, cfg) {
   return byKey;
 }
 
+function features(cfg) {
+  const dir = path.join(root(), cfg.featuresDir);
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((f) => fs.existsSync(path.join(dir, f, 'spec.md')) && fs.existsSync(path.join(dir, f, 'plan.md')))
+    .sort();
+}
+
+function evidenceAll() {
+  const cfg = requireConfig();
+  const all = features(cfg);
+  if (all.length === 0) throw new GateError(`No feature with spec.md and plan.md in ${cfg.featuresDir}.`);
+  let code = 0;
+  for (const f of all) {
+    console.log(`## ${f}\n`);
+    try {
+      code = Math.max(code, evidence(f));
+    } catch (e) {
+      if (!(e instanceof GateError)) throw e;
+      console.log(e.message);
+      code = 1;
+    }
+    console.log('');
+  }
+  return code;
+}
+
 function evidence(feature) {
   const cfg = requireConfig();
   const { spec, rows } = checkPlan(feature);
@@ -548,7 +590,7 @@ const USAGE = `gates <command>
   red <feature> [step]      tests must fail; red commit, tests locked (default: next step)
   green                     tests untouched and passing; green commit
   status                    current phase
-  evidence <feature>        evidence table AC → test → red → green
+  evidence [feature]        evidence table AC → test → red → green (default: every feature)
   verify [--base <ref>]     CI: every red failed, tests untouched, HEAD green
   hook guard | hook stop    Claude Code hooks (PreToolUse, Stop)`;
 
@@ -581,7 +623,7 @@ export function main(argv) {
         status();
         return 0;
       case 'evidence':
-        return evidence(need(args[0], 'feature'));
+        return args[0] ? evidence(args[0]) : evidenceAll();
       case 'verify': {
         const i = args.indexOf('--base');
         return verify(i >= 0 ? args[i + 1] : undefined);

@@ -100,6 +100,10 @@ test('red refuses without test changes and with passing tests', () => {
   const dir = project();
   assert.match(run(dir, ['red', 'discount', '1']).out, /no test file/);
   fs.writeFileSync(path.join(dir, 'test/price.test.js'), "import { test } from 'node:test';\ntest('x', () => {});\n");
+  const named = run(dir, ['red', 'discount', '1']);
+  assert.equal(named.code, 1);
+  assert.match(named.out, /no test named `discount 10% from \$100`/);
+  fs.writeFileSync(path.join(dir, 'test/price.test.js'), "import { test } from 'node:test';\ntest('discount 10% from $100', () => {});\n");
   const r = run(dir, ['red', 'discount', '1']);
   assert.equal(r.code, 1);
   assert.match(r.out, /tests pass before any code/);
@@ -137,6 +141,9 @@ test('full cycle: red, guard, stop, green, evidence, verify', () => {
   assert.equal(g.code, 0, g.out);
   assert.match(run(dir, ['next', 'discount']).out, /Next: step 2 /);
 
+  const all = run(dir, ['evidence']);
+  assert.match(all.out, /## discount/);
+  assert.equal(all.code, 1);
   const ev = run(dir, ['evidence', 'discount']);
   assert.match(ev.out, /\| AC-1 \| 1 .*✅ proven/);
   assert.match(ev.out, /\| AC-2 \| 2 .*❌ no red commit/);
