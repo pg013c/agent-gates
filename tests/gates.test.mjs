@@ -121,6 +121,10 @@ test('full cycle: red, guard, stop, green, evidence, verify', () => {
   const readOnly = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'cat test/price.test.js' } });
   assert.equal(run(dir, ['hook', 'guard'], readOnly).code, 0);
 
+  // Right after the red commit, with nothing changed, the agent may stop: green has not started.
+  assert.equal(run(dir, ['hook', 'stop'], '{}').stdout, '');
+  // Once work on the code has started and the tests still fail, it may not.
+  fs.writeFileSync(path.join(dir, 'src/price.js'), 'export const discount = () => 0;\n');
   const stop = run(dir, ['hook', 'stop'], '{}');
   assert.equal(JSON.parse(stop.stdout).decision, 'block');
 

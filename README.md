@@ -2,7 +2,7 @@
 
 **The agent says "done". How do you know it's true?**
 
-A Claude Code plugin with five commands: init, spec, plan, red/green TDD and review. Each step after init ends at a gate. Whether the work may move on is decided by a script in a hook or in CI, not by the agent. The agent produces code and tests; git collects the evidence.
+A Claude Code plugin with commands for init, spec, plan, red/green TDD and review. Each step after init ends at a gate. Whether the work may move on is decided by a script in a hook or in CI, not by the agent. The agent produces code and tests; git collects the evidence.
 
 | Gate | What it checks | Enforced by |
 |---|---|---|
@@ -44,6 +44,8 @@ or run `/agent-gates:init`: the agent works out the test command and test paths,
 /agent-gates:plan discount-codes     table: step → AC → test name, checked by the script
 /agent-gates:tdd discount-codes 1    test fails → red commit → code → green commit
 /agent-gates:tdd discount-codes 2    ...
+/agent-gates:tdd-red discount-codes 3    only the red commit, then stop (tests locked)
+/agent-gates:tdd-green                   the code for the waiting red commit, then the green commit
 /agent-gates:review discount-codes   evidence table, then a qualitative review
 ```
 
@@ -64,7 +66,7 @@ A complete demo project, with every gate shown in its own stage: [agent-gates-de
 
 **Test lock.** The `PreToolUse` hook on `Edit|Write|MultiEdit|NotebookEdit` refuses writes to a file matching `testPaths` while the green phase is in progress. On `Bash` it refuses commands that look like writes (`sed -i`, `tee`, `mv`, `rm`, `git checkout`..., and `>`/`>>` redirects into a locked file) and touch a locked file. Redirects such as `2>&1` or `> /tmp/out.txt` pass. The Bash lock is best effort: the real evidence is the `git diff red..green` check in `gates green` and in CI.
 
-**Stop.** The `Stop` hook runs the tests when the agent wants to finish. If they fail, it returns `decision: block` with the test output and the agent keeps working. After 3 attempts it hands control back to the human so it does not loop forever, and the counter starts again. It also blocks when the agent has written a failing test but not yet run `gates red`, which is why the `tdd` skill says to write the test and run `gates red` in one go.
+**Stop.** The `Stop` hook runs the tests when the agent wants to finish. If they fail, it returns `decision: block` with the test output and the agent keeps working. After 3 attempts it hands control back to the human so it does not loop forever, and the counter starts again. It also blocks when the agent has written a failing test but not yet run `gates red`, which is why the `tdd` skill says to write the test and run `gates red` in one go. One pause is allowed: right after the red commit, while nothing has changed since, the agent may stop, so `/agent-gates:tdd-red` can hand over before the code is written.
 
 **Commits with trailers.** `gates red` and `gates green` commit by themselves with a `Gates: red <feature>#<step>` / `Gates: green <feature>#<step>` trailer. `evidence` and `verify` find the pairs in the history from those.
 

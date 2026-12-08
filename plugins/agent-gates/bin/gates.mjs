@@ -332,11 +332,21 @@ function guard() {
   return 0;
 }
 
+function redPauseOnly(s) {
+  const head = git(['rev-parse', 'HEAD'], { allowFail: true });
+  const red = git(['rev-parse', '--verify', '-q', `${s.redCommit}^{commit}`], { allowFail: true });
+  if (!head || head !== red) return false;
+  return git(['status', '--porcelain', '--untracked-files=all'], { allowFail: true }) === '';
+}
+
 function stop() {
   const cfg = config();
   if (!cfg) return 0;
   const s = state();
   if (s.phase === 'red') return 0;
+  // A pause between red and green is allowed: the red commit is the last commit and nothing has
+  // changed since, so the green phase has not started yet (/agent-gates:tdd-red ends here).
+  if (s.phase === 'green' && redPauseOnly(s)) return 0;
   const result = runTests(cfg);
   if (result.passed) {
     if (s.phase === 'green' && s.stopBlocks) saveState({ ...s, stopBlocks: 0 });
