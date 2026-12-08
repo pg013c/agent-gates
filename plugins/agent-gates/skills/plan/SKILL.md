@@ -31,5 +31,7 @@ Gates script: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <command>` (below: `ga
    - One step = one red/green pair of commits, small and independent.
    - The test name in `backticks` is exactly the name the test will have in the code.
    - Steps in the order they can be done.
+   - Make the planning decisions yourself and write them down under Notes: how to group criteria, which step goes first, what a stub looks like. A criterion that cannot fail on its own (it already holds, or holds as soon as another step is done) goes into the test of a step that does fail; say so in Notes.
+   - Do not ask the human about planning choices. Ask only when the spec contradicts itself or cannot be planned as written.
 4. Run `gates check-plan <feature>`. If it lists gaps, fix the plan and run it again until it passes.
-5. Show the table to the human. Next: `/agent-gates:tdd <feature> 1`.
+5. Show the table and the Notes to the human. Do not commit. Next: `/agent-gates:tdd <feature>` (every step) or `/agent-gates:tdd-red <feature>` (one red commit, then stop).
