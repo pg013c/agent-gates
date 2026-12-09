@@ -259,3 +259,16 @@ test('gate log stays off when git does not ignore it', () => {
   assert.ok(!fs.existsSync(path.join(dir, '.gates/log.md')));
   assert.match(run(dir, ['log']).out, /add \.gates\/log\.md to \.gitignore/);
 });
+
+test('gate log skips a line identical to the one before it', () => {
+  const dir = project();
+  run(dir, ['check-spec', 'discount']);
+  run(dir, ['check-plan', 'discount']); // runs the spec check again
+  const checks = fs.readFileSync(path.join(dir, '.gates/log.md'), 'utf8').split('\n').filter((l) => l.startsWith('- '));
+  assert.equal(checks.length, 2, checks.join('\n'));
+  assert.match(checks[0], /SPEC/);
+  assert.match(checks[1], /PLAN/);
+  // The same check after another one is logged again: the chain before every red stays visible.
+  run(dir, ['check-spec', 'discount']);
+  assert.equal(fs.readFileSync(path.join(dir, '.gates/log.md'), 'utf8').split('\n').filter((l) => l.startsWith('- ')).length, 3);
+});

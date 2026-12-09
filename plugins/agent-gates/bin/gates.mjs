@@ -185,12 +185,16 @@ function logGate(gate, ok, text, { feature, step } = {}) {
     const file = path.join(root(), LOG_FILE);
     const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
     const heading = `## ${feature ?? 'project'}`;
-    const lastHeading = current.split('\n').filter((l) => l.startsWith('## ')).pop();
+    const lines = current.split('\n');
+    const lastHeading = lines.filter((l) => l.startsWith('## ')).pop();
+    const where = step !== undefined ? ` (step ${step})` : '';
+    const line = `- ${ok ? '✅' : '⛔'} **${gate} · ${GATE_NAMES[gate]}**${where}: ${sentence(text)}`;
+    // A gate that re-runs an earlier one (check-plan runs the spec check) would repeat its line.
+    if (lastHeading === heading && lines.filter(Boolean).pop() === line) return;
     let out = '';
     if (!current) out += '# Gate log\n';
     if (lastHeading !== heading) out += `\n${heading}\n\n`;
-    const where = step !== undefined ? ` (step ${step})` : '';
-    out += `- ${ok ? '✅' : '⛔'} **${gate} · ${GATE_NAMES[gate]}**${where}: ${sentence(text)}\n`;
+    out += `${line}\n`;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.appendFileSync(file, out);
   } catch {
