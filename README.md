@@ -33,7 +33,7 @@ In the project where you want the gates:
 node ~/.claude/plugins/marketplaces/agent-gates/plugins/agent-gates/bin/gates.mjs init
 ```
 
-or run `/agent-gates:init`: the agent works out the test command and test paths, asks you to confirm them and checks that the tests run. `init` creates `.gates/config.json` (test command and test paths), copies the script to `.gates/gates.mjs` for CI and adds `.gates/state.json` to `.gitignore`. The hooks act only in projects that have `.gates/config.json`.
+or run `/agent-gates:init`: the agent works out the test command and test paths, asks you to confirm them and checks that the tests run. `init` creates `.gates/config.json` (test command and test paths), copies the script to `.gates/gates.mjs` for CI and adds `.gates/state.json` and `.gates/log.md` to `.gitignore`. The hooks act only in projects that have `.gates/config.json`.
 
 ## Usage
 
@@ -58,6 +58,19 @@ Example evidence table (`gates evidence discount-codes`; without a feature it sh
 | AC-2 | 2    | `MINUS20 applies from $100`        | -       | -       | ❌ no red commit |
 ```
 
+Every gate decision is also written to a checklist in `.gates/log.md` (`gates log` prints it):
+
+```
+## discount-codes
+
+- ✅ **SPEC · Spec check**: status approved, 7 acceptance criteria.
+- ✅ **PLAN · Plan check**: 4 step(s), every criterion has a step and a named test.
+- ✅ **RED · Failing test first** (step 1): `WINTER10 takes 10% off…` exists and fails; commit 716a5f8, test files locked: test/cart.test.js.
+- ⛔ **LOCK · Test files locked** (step 1): edit of test/cart.test.js refused, the green phase is in progress.
+- ⛔ **GREEN · Code passes the tests** (step 1): the tests still fail.
+- ✅ **GREEN · Code passes the tests** (step 1): the tests pass and are untouched since 716a5f8; commit 5d2b7ed.
+```
+
 A complete demo project, with every gate shown in its own stage: [agent-gates-demo](https://github.com/pg013c/agent-gates-demo).
 
 ## How the gates work
@@ -67,6 +80,8 @@ A complete demo project, with every gate shown in its own stage: [agent-gates-de
 **Test lock.** The `PreToolUse` hook on `Edit|Write|MultiEdit|NotebookEdit` refuses writes to a file matching `testPaths` while the green phase is in progress. On `Bash` it refuses commands that look like writes (`sed -i`, `tee`, `mv`, `rm`, `git checkout`..., and `>`/`>>` redirects into a locked file) and touch a locked file. Redirects such as `2>&1` or `> /tmp/out.txt` pass. The Bash lock is best effort: the real evidence is the `git diff red..green` check in `gates green` and in CI.
 
 **Stop.** The `Stop` hook runs the tests when the agent wants to finish. If they fail, it returns `decision: block` with the test output and the agent keeps working. After 3 attempts it hands control back to the human so it does not loop forever, and the counter starts again. It also blocks when the agent has written a failing test but not yet run `gates red`, which is why the `tdd` skill says to write the test and run `gates red` in one go. One pause is allowed: right after the red commit, while nothing has changed since, the agent may stop, so `/agent-gates:tdd-red` can hand over before the code is written.
+
+**Gate log.** Every decision of `check-spec`, `check-plan`, `red`, `green`, `evidence`, `verify` and both hooks is appended to `.gates/log.md` as one line: the result, the gate, what it checks and one sentence on this decision, grouped by feature. `red` re-runs the spec and plan checks, so they appear before every red. The log is written only when git ignores it: an untracked log would land in the red commit, and a dirty tree would end the pause allowed after red. In a project set up before 0.7.0, add `.gates/log.md` to `.gitignore` or run `gates init` again.
 
 **Commits with trailers.** `gates red` and `gates green` commit by themselves with a `Gates: red <feature>#<step>` / `Gates: green <feature>#<step>` trailer. `evidence` and `verify` find the pairs in the history from those.
 

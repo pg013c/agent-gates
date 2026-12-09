@@ -13,7 +13,7 @@ Gates script: `node "${CLAUDE_PLUGIN_ROOT}/bin/gates.mjs" <command>` (below: `ga
 ## Steps
 
 1. Check that the project is a git repository (`git rev-parse --show-toplevel`). If it is not, stop and tell the human: the gates make commits and read the history, so they need git.
-2. Run `gates init`. It creates `.gates/config.json` (unless it exists), copies the script to `.gates/gates.mjs` for CI and adds `.gates/state.json` to `.gitignore`.
+2. Run `gates init`. It creates `.gates/config.json` (unless it exists), copies the script to `.gates/gates.mjs` for CI and adds `.gates/state.json` and `.gates/log.md` (the gate log) to `.gitignore`.
 3. Work out the test setup from the project's files, without asking yet:
    - `testCommand`: the command that runs the whole fast test suite and exits non-zero on failure, e.g. `npm test --silent` when `package.json` has a `test` script, `pytest -q`, `go test ./...`, `vendor/bin/phpunit`.
    - `testPaths`: glob patterns that match the test files and nothing else, e.g. `test/**`, `**/*.test.*`, `tests/**`, `**/*_test.go`. Check them against the files that exist.

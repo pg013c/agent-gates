@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const STATE_FILE = '.gates/state.json';
 const CONFIG_FILE = '.gates/config.json';
+const LOG_FILE = '.gates/log.md';
 const MAX_STOP_BLOCKS = 3;
 const DEFAULT_CONFIG = {
   testCommand: 'npm test',
@@ -142,6 +143,83 @@ function featureDir(cfg, feature) {
   return path.join(root(), cfg.featuresDir, feature);
 }
 
+// ---------- gate log ----------
+// Every gate decision becomes one line of a markdown checklist in .gates/log.md, grouped by feature.
+// The log is written only when git ignores it: an untracked log would land in the red commit
+// (`git add -A`) and a dirty tree would end the allowed pause right after red.
+
+const GATE_NAMES = {
+  SPEC: 'Spec check',
+  PLAN: 'Plan check',
+  RED: 'Failing test first',
+  GREEN: 'Code passes the tests',
+  LOCK: 'Test files locked',
+  STOP: 'No stopping on red',
+  EVIDENCE: 'Evidence table',
+  VERIFY: 'CI re-check',
+};
+
+let logMuted = false;
+let logIgnored;
+
+function logEnabled() {
+  if (logMuted || !config()) return false;
+  if (logIgnored === undefined) {
+    logIgnored = spawnSync('git', ['check-ignore', '-q', LOG_FILE], { cwd: root() }).status === 0;
+  }
+  return logIgnored;
+}
+
+// One sentence per decision: the first line of a gate message, without the "X gate closed:" prefix.
+function sentence(text) {
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  let first = lines[0].replace(/^[A-Z]+ gate closed:\s*/, '');
+  if (!first && lines[1]) first = lines.slice(1).filter((l) => l.startsWith('- ')).map((l) => l.slice(2)).join(' ');
+  first = first.replace(/^- /, '');
+  return /[.!?]$/.test(first) ? first : `${first}.`;
+}
+
+function logGate(gate, ok, text, { feature, step } = {}) {
+  if (!logEnabled()) return;
+  try {
+    const file = path.join(root(), LOG_FILE);
+    const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    const heading = `## ${feature ?? 'project'}`;
+    const lastHeading = current.split('\n').filter((l) => l.startsWith('## ')).pop();
+    let out = '';
+    if (!current) out += '# Gate log\n';
+    if (lastHeading !== heading) out += `\n${heading}\n\n`;
+    const where = step !== undefined ? ` (step ${step})` : '';
+    out += `- ${ok ? '✅' : '⛔'} **${gate} · ${GATE_NAMES[gate]}**${where}: ${sentence(text)}\n`;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, out);
+  } catch {
+    // The log is a convenience; a gate never fails because it could not be written.
+  }
+}
+
+// Runs a gate, logs its decision and passes the result or the GateError on.
+function gated(gate, ctx, fn, okText) {
+  try {
+    const result = fn();
+    logGate(gate, true, typeof okText === 'function' ? okText(result) : okText, ctx);
+    return result;
+  } catch (e) {
+    if (e instanceof GateError) logGate(gate, false, e.message, ctx);
+    throw e;
+  }
+}
+
+function showLog() {
+  const file = path.join(root(), LOG_FILE);
+  if (!logEnabled()) {
+    console.log(`The gate log is off: add ${LOG_FILE} to .gitignore (gates init does it).`);
+    return;
+  }
+  if (!fs.existsSync(file)) console.log('The gate log is empty.');
+  else console.log(fs.readFileSync(file, 'utf8').trimEnd());
+}
+
 // ---------- spec and plan ----------
 
 export function parseSpec(text) {
@@ -177,6 +255,10 @@ function readPlan(cfg, feature) {
 }
 
 function checkSpec(feature) {
+  return gated('SPEC', { feature }, () => checkSpecRaw(feature), (spec) => `status approved, ${spec.criteria.length} acceptance criteria.`);
+}
+
+function checkSpecRaw(feature) {
   const cfg = requireConfig();
   const spec = readSpec(cfg, feature);
   const problems = [];
@@ -189,8 +271,17 @@ function checkSpec(feature) {
 }
 
 function checkPlan(feature) {
-  const cfg = requireConfig();
   const spec = checkSpec(feature);
+  return gated(
+    'PLAN',
+    { feature },
+    () => checkPlanRaw(feature, spec),
+    ({ rows }) => `${rows.length} step(s), every criterion has a step and a named test.`,
+  );
+}
+
+function checkPlanRaw(feature, spec) {
+  const cfg = requireConfig();
   const rows = readPlan(cfg, feature);
   const problems = [];
   if (rows.length === 0) problems.push('The plan table has no steps.');
@@ -227,6 +318,7 @@ function nextStep(cfg, feature, rows) {
 
 function next(feature) {
   const cfg = requireConfig();
+  logMuted = true;
   const { rows } = checkPlan(feature);
   const row = nextStep(cfg, feature, rows);
   if (!row) {
@@ -247,6 +339,10 @@ function red(feature, stepArg) {
   const step = Number(stepArg);
   const row = rows.find((r) => r.step === step);
   if (!row) throw new GateError(`The plan has no step ${stepArg}.`);
+  return gated('RED', { feature, step }, () => redChecks(cfg, feature, step, row), (r) => r.logText);
+}
+
+function redChecks(cfg, feature, step, row) {
   const current = state();
   if (current.phase === 'green') {
     throw new GateError(`Green phase of ${current.feature}#${current.step} is in progress. First: gates green`);
@@ -279,13 +375,17 @@ function red(feature, stepArg) {
   console.log(`RED ok: tests fail, commit ${sha}. Test files locked until the green phase ends:`);
   for (const f of testFiles) console.log(`  - ${f}`);
   console.log('\nLast lines of the test output:\n' + result.output);
+  return { logText: `\`${row.test}\` exists and fails; commit ${sha}, test files locked: ${testFiles.join(', ')}.` };
 }
 
 function green() {
   const cfg = requireConfig();
   const s = state();
   if (s.phase !== 'green') throw new GateError('No green phase in progress. Start with: gates red <feature> <step>');
+  return gated('GREEN', { feature: s.feature, step: s.step }, () => greenChecks(cfg, s), (r) => r.logText);
+}
 
+function greenChecks(cfg, s) {
   const touched = changedFiles().filter((f) => isTestPath(f, cfg.testPaths));
   const sinceRed = git(['diff', '--name-only', s.redCommit, 'HEAD'])
     .split('\n')
@@ -307,6 +407,7 @@ function green() {
   const sha = commit(`feat(${s.feature}): step ${s.step} (green)\n\nGates: green ${s.feature}#${s.step}`);
   clearState();
   console.log(`GREEN ok: all tests pass, tests untouched since ${s.redCommit}, commit ${sha}.`);
+  return { logText: `the tests pass and are untouched since ${s.redCommit}; commit ${sha}.` };
 }
 
 // ---------- hooks ----------
@@ -343,6 +444,7 @@ function guard() {
     const cmd = ti.command ?? '';
     const locked = (s.testFiles ?? []).filter((f) => cmd.includes(f) || cmd.includes(path.basename(f)));
     if (locked.length && (WRITE_COMMAND.test(cmd) || locked.some((f) => redirectsInto(cmd, f)))) {
+      logGate('LOCK', false, `a Bash command writing to ${locked.join(', ')} refused, the green phase is in progress.`, s);
       process.stderr.write(
         `agent-gates: green phase, the tests are locked (${locked.join(', ')}). ` +
           'Fix the code so it passes the tests as they are. ' +
@@ -358,6 +460,7 @@ function guard() {
   const rel = path.relative(real(root()), real(path.resolve(root(), file)));
   if (rel.startsWith('..')) return 0;
   if (isTestPath(rel, cfg.testPaths)) {
+    logGate('LOCK', false, `edit of ${rel} refused, the green phase is in progress.`, s);
     process.stderr.write(
       `agent-gates: "${rel}" is a test file and the green phase of ${s.feature}#${s.step} is in progress. ` +
         'Fix the code so it passes the tests as they are. ' +
@@ -382,19 +485,27 @@ function stop() {
   if (s.phase === 'red') return 0;
   // A pause between red and green is allowed: the red commit is the last commit and nothing has
   // changed since, so the green phase has not started yet (/agent-gates:tdd-red ends here).
-  if (s.phase === 'green' && redPauseOnly(s)) return 0;
+  if (s.phase === 'green' && redPauseOnly(s)) {
+    logGate('STOP', true, 'pause right after the red commit, nothing changed since; the agent may hand over.', s);
+    return 0;
+  }
   const result = runTests(cfg);
   if (result.passed) {
-    if (s.phase === 'green' && s.stopBlocks) saveState({ ...s, stopBlocks: 0 });
+    if (s.phase === 'green') {
+      if (s.stopBlocks) saveState({ ...s, stopBlocks: 0 });
+      logGate('STOP', true, 'the tests pass, the agent may stop.', s);
+    }
     return 0;
   }
   const blocks = (s.stopBlocks ?? 0) + 1;
   if (blocks > MAX_STOP_BLOCKS) {
     saveState({ ...s, stopBlocks: 0 });
+    logGate('STOP', false, `the tests still fail after ${MAX_STOP_BLOCKS} attempts; control handed back to the human.`, s);
     process.stderr.write(`agent-gates: tests still fail after ${MAX_STOP_BLOCKS} attempts, handing control back to the human.\n`);
     return 0;
   }
   saveState({ ...s, stopBlocks: blocks });
+  logGate('STOP', false, `the tests fail, the agent was sent back (attempt ${blocks}/${MAX_STOP_BLOCKS}).`, s);
   process.stdout.write(
     JSON.stringify({
       decision: 'block',
@@ -473,19 +584,30 @@ function evidence(feature) {
   const found = pairs(trailers('HEAD'), cfg);
   const lines = ['| AC | Step | Test | Red | Green | Result |', '|---|---|---|---|---|---|'];
   let ok = true;
+  let proven = 0;
   for (const ac of spec.criteria) {
+    let acOk = true;
     for (const r of rows.filter((x) => x.criteria.includes(ac))) {
       const p = found.get(`${feature}#${r.step}`) ?? {};
       let verdict = '✅ proven';
       if (!p.red) verdict = '❌ no red commit';
       else if (!p.green) verdict = '⏳ no green commit';
       else if (p.testsChanged.length) verdict = `❌ test changed after red (${p.testsChanged.join(', ')})`;
-      if (!verdict.startsWith('✅')) ok = false;
+      if (!verdict.startsWith('✅')) ok = acOk = false;
       lines.push(`| ${ac} | ${r.step} | \`${r.test}\` | ${p.red ?? '-'} | ${p.green ?? '-'} | ${verdict} |`);
     }
+    if (acOk) proven++;
   }
   console.log(lines.join('\n'));
   console.log(ok ? '\nEvery criterion has evidence.' : '\nNot every criterion has evidence.');
+  logGate(
+    'EVIDENCE',
+    ok,
+    ok
+      ? `every criterion has evidence (${spec.criteria.length} of ${spec.criteria.length}).`
+      : `${proven} of ${spec.criteria.length} criteria have evidence.`,
+    { feature },
+  );
   return ok ? 0 : 1;
 }
 
@@ -549,9 +671,11 @@ function verify(base) {
   }
   if (problems.length) {
     console.log(`\nVERIFY: ${problems.length} problem(s):\n- ${problems.join('\n- ')}`);
+    logGate('VERIFY', false, `${problems.length} problem(s), the first: ${problems[0].split('\n')[0]}`);
     return 1;
   }
   console.log(`\nVERIFY ok: ${found.length} red/green pair(s), every red failed, tests untouched, HEAD green.`);
+  logGate('VERIFY', true, `${found.length} red/green pair(s), every red failed, tests untouched, HEAD green.`);
   return 0;
 }
 
@@ -563,14 +687,16 @@ function init() {
   const file = path.join(root(), CONFIG_FILE);
   if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify(DEFAULT_CONFIG, null, 2) + '\n');
   const gi = path.join(root(), '.gitignore');
-  const current = fs.existsSync(gi) ? fs.readFileSync(gi, 'utf8') : '';
-  if (!current.split('\n').includes(STATE_FILE)) {
-    fs.appendFileSync(gi, `${current && !current.endsWith('\n') ? '\n' : ''}${STATE_FILE}\n`);
+  for (const entry of [STATE_FILE, LOG_FILE]) {
+    const current = fs.existsSync(gi) ? fs.readFileSync(gi, 'utf8') : '';
+    if (!current.split('\n').includes(entry)) {
+      fs.appendFileSync(gi, `${current && !current.endsWith('\n') ? '\n' : ''}${entry}\n`);
+    }
   }
   // A copy of this script in the project, so CI can run `node .gates/gates.mjs verify` without the plugin.
   fs.copyFileSync(fileURLToPath(import.meta.url), path.join(dir, 'gates.mjs'));
   console.log(
-    `Done: ${CONFIG_FILE} (set testCommand and testPaths), .gates/gates.mjs for CI, ${STATE_FILE} in .gitignore.`,
+    `Done: ${CONFIG_FILE} (set testCommand and testPaths), .gates/gates.mjs for CI, ${STATE_FILE} and ${LOG_FILE} in .gitignore.`,
   );
 }
 
@@ -592,6 +718,7 @@ const USAGE = `gates <command>
   status                    current phase
   evidence [feature]        evidence table AC → test → red → green (default: every feature)
   verify [--base <ref>]     CI: every red failed, tests untouched, HEAD green
+  log                       the gate log: every gate decision as a checklist (.gates/log.md)
   hook guard | hook stop    Claude Code hooks (PreToolUse, Stop)`;
 
 export function main(argv) {
@@ -621,6 +748,9 @@ export function main(argv) {
         return 0;
       case 'status':
         status();
+        return 0;
+      case 'log':
+        showLog();
         return 0;
       case 'evidence':
         return args[0] ? evidence(args[0]) : evidenceAll();

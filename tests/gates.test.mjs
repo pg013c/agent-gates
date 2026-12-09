@@ -207,3 +207,55 @@ test('stop hook gives up after three blocks', () => {
   // The next stop starts a fresh count instead of staying disabled for good.
   assert.equal(JSON.parse(run(dir, ['hook', 'stop'], '{}').stdout).decision, 'block');
 });
+
+test('gate log: a checklist of every gate decision in .gates/log.md', () => {
+  const dir = project();
+  const log = () => fs.readFileSync(path.join(dir, '.gates/log.md'), 'utf8');
+  assert.match(fs.readFileSync(path.join(dir, '.gitignore'), 'utf8'), /^\.gates\/log\.md$/m);
+
+  fs.writeFileSync(path.join(dir, 'test/price.test.js'), FAILING_TEST);
+  assert.equal(run(dir, ['red', 'discount', '1']).code, 0);
+  // The log is ignored by git: it is not in the red commit and the tree stays clean for the red pause.
+  assert.doesNotMatch(sh(dir, 'git show --name-only --format= HEAD'), /log\.md/);
+  assert.equal(sh(dir, 'git status --porcelain'), '');
+  assert.equal(run(dir, ['hook', 'stop'], '{}').stdout, '');
+
+  const edit = JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: path.join(dir, 'test/price.test.js') } });
+  assert.equal(run(dir, ['hook', 'guard'], edit).code, 2);
+  fs.writeFileSync(path.join(dir, 'src/price.js'), 'export const discount = () => 0;\n');
+  run(dir, ['hook', 'stop'], '{}');
+  assert.equal(run(dir, ['green']).code, 1);
+  fs.writeFileSync(path.join(dir, 'src/price.js'), 'export const discount = (v) => (v >= 100 ? v * 0.1 : 0);\n');
+  assert.equal(run(dir, ['green']).code, 0);
+  run(dir, ['evidence', 'discount']);
+
+  const lines = log().split('\n');
+  const checks = lines.filter((l) => l.startsWith('- '));
+  assert.ok(lines.includes('## discount'), log());
+  assert.match(checks[0], /^- ✅ \*\*SPEC · Spec check\*\*: status approved, 2 acceptance criteria\.$/);
+  assert.match(checks[1], /^- ✅ \*\*PLAN · Plan check\*\*: /);
+  assert.match(checks[2], /^- ✅ \*\*RED · Failing test first\*\* \(step 1\): `discount 10% from \$100` exists and fails; commit [0-9a-f]+/);
+  assert.match(checks[3], /^- ✅ \*\*STOP · No stopping on red\*\* \(step 1\): pause right after the red commit/);
+  assert.match(checks[4], /^- ⛔ \*\*LOCK · Test files locked\*\* \(step 1\): edit of test\/price\.test\.js refused/);
+  assert.match(checks[5], /^- ⛔ \*\*STOP · No stopping on red\*\* \(step 1\): the tests fail, the agent was sent back \(attempt 1\/3\)\.$/);
+  assert.match(checks[6], /^- ⛔ \*\*GREEN · Code passes the tests\*\* \(step 1\): the tests still fail\.$/);
+  assert.match(checks[7], /^- ✅ \*\*GREEN · Code passes the tests\*\* \(step 1\): the tests pass and are untouched since [0-9a-f]+; commit [0-9a-f]+\.$/);
+  assert.match(log(), /- ⛔ \*\*EVIDENCE · Evidence table\*\*: 1 of 2 criteria have evidence\./);
+
+  // gates log prints it; next and status do not add lines.
+  const before = log();
+  run(dir, ['next', 'discount']);
+  run(dir, ['status']);
+  assert.equal(log(), before);
+  assert.equal(run(dir, ['log']).stdout.trim(), before.trim());
+});
+
+test('gate log stays off when git does not ignore it', () => {
+  const dir = project();
+  fs.writeFileSync(path.join(dir, '.gitignore'), '.gates/state.json\n');
+  sh(dir, 'git add -A && git commit -q -m "no log in gitignore"');
+  fs.writeFileSync(path.join(dir, 'test/price.test.js'), FAILING_TEST);
+  assert.equal(run(dir, ['red', 'discount', '1']).code, 0);
+  assert.ok(!fs.existsSync(path.join(dir, '.gates/log.md')));
+  assert.match(run(dir, ['log']).out, /add \.gates\/log\.md to \.gitignore/);
+});
